@@ -60,7 +60,7 @@ export function renderPanel(view, actions) {
           h('span', { class: 'rown' }, `Reihe ${ri + 1}`),
           h('span', { class: 'free' }, `${used}/${P.rowWidth} TE`));
       })),
-      h('div', { class: 'row', style: { marginTop: '12px', gap: '8px', flexWrap: 'wrap' } },
+      h('div', { class: 'panel-tools' },
         h('button', { class: 'btn sm', onclick: () => { P.rows.push({ id: rid(), modules: [] }); save(); draw(); } }, icon('plus'), 'Reihe'),
         P.rows.length > 1 ? h('button', { class: 'btn sm', onclick: () => { if (P.rows.at(-1).modules.length && !confirm('Letzte Reihe mit allen Geräten entfernen?')) return; P.rows.pop(); save(); draw(); } }, icon('minus'), 'Reihe') : null,
         h('label', { class: 'tile-sub', style: { display: 'flex', alignItems: 'center', gap: '6px' } }, 'Breite',

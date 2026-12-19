@@ -140,7 +140,7 @@ export const MEDIA_TILES = {
         if (r.online) {
           kids.push(h('div', { class: 'mc-players' }, h('b', {}, String(r.players.online)), h('span', {}, ` / ${r.players.max} Spieler`)));
           if (tile.h >= 2 && r.motd) kids.push(h('div', { class: 'mc-motd' }, r.motd));
-          if (tile.h >= 2) kids.push(h('div', { class: 'mc-names' }, r.players.names.length ? r.players.names.map((n) => h('span', { class: 'pchip' }, h('img', { src: `https://mc-heads.net/avatar/${encodeURIComponent(n)}/16`, alt: '', onerror: (e) => e.target.remove() }), n)) : h('span', { class: 'tile-sub' }, r.players.online ? 'Namen werden vom Server nicht verraten' : 'Gerade niemand online')));
+          if (tile.h >= 2) kids.push(h('div', { class: 'mc-names' }, r.players.names.length ? r.players.names.map((n) => h('span', { class: 'pchip' }, h('img', { src: `https://mc-heads.net/avatar/${encodeURIComponent(n)}/16`, alt: '', onerror: (e) => e.target.replaceWith(h('span', { class: 'mc-ava', style: { background: `hsl(${[...n].reduce((a, c) => a + c.charCodeAt(0), 0) * 47 % 360} 45% 40%)` } }, n[0].toUpperCase())) }), n)) : h('span', { class: 'tile-sub' }, r.players.online ? 'Namen werden vom Server nicht verraten' : 'Gerade niemand online')));
         } else if (tile.vm && (S.unraid?.vms?.some((v) => v.name === tile.vm) || S.unraid?.containers?.some((c) => c.name === tile.vm))) {
           kids.push(h('button', { class: 'btn sm', style: { marginTop: '10px' }, onclick: stop(async () => {
             const vm = S.unraid.vms.find((v) => v.name === tile.vm);

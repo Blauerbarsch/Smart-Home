@@ -86,7 +86,7 @@ export function editTile(original) {
         case 'entity': {
           const lbl = h('span', {}, val ? friendly(S.states.get(val), val) : 'Keine gewählt');
           input = h('button', { type: 'button', class: 'btn', style: { justifyContent: 'flex-start' }, onclick: async () => {
-            const id = await pickEntity();
+            const id = await pickEntity({ domains: f.domains });
             if (id) { tile[f.key] = id; lbl.textContent = friendly(S.states.get(id), id); }
           } }, icon('magnify'), lbl);
           break;

@@ -1,6 +1,9 @@
 // Server-Reiter: Unraid (System, Array, VMs, Container) + Dienst-Status.
 import { S, h, icon, api, toast, ago } from './core.js';
 
+const PARITY = { COMPLETED: 'ok', OK: 'ok', NEVER_RUN: 'noch nie', RUNNING: 'läuft', PAUSED: 'pausiert', CANCELLED: 'abgebrochen', FAILED: 'fehlgeschlagen' };
+const parityText = (s) => PARITY[String(s).toUpperCase()] || String(s).toLowerCase();
+
 const gb = (bytes) => (bytes / 1024 ** 3).toFixed(bytes > 100 * 1024 ** 3 ? 0 : 1);
 const tb = (kb) => (Number(kb) / 1024 ** 3).toFixed(1);
 const running = (st) => ['RUNNING', 'IDLE'].includes(String(st).toUpperCase());
@@ -65,7 +68,7 @@ export function renderServer(view, actions) {
       h('div', { class: 'card stat' }, h('div', { class: 'k' }, icon('cpu-64-bit'), 'CPU'), h('div', { class: 'v' }, d.cpu != null ? `${d.cpu.toFixed(0)} %` : '–'), bar(d.cpu || 0, 70, 90)),
       h('div', { class: 'card stat' }, h('div', { class: 'k' }, icon('memory'), 'RAM'), h('div', { class: 'v' }, d.mem ? `${gb(d.mem.used)} / ${gb(d.mem.total)} GB` : '–'), bar(d.mem?.pct || 0)),
       h('div', { class: 'card stat' }, h('div', { class: 'k' }, icon('harddisk'), 'Array'), h('div', { class: 'v' }, arr?.capacity ? `${tb(arr.capacity.used)} / ${tb(arr.capacity.total)} TB` : '–'), bar(capPct),
-        h('div', { class: 'tile-sub' }, [arr?.state === 'STARTED' ? 'gestartet' : arr?.state, arr?.parity?.running ? `Parity-Check ${arr.parity.progress} %` : arr?.parity?.status ? `Parity: ${arr.parity.status.toLowerCase()}${arr.parity.errors ? `, ${arr.parity.errors} Fehler` : ''}` : null].filter(Boolean).join(' · '))),
+        h('div', { class: 'tile-sub' }, [arr?.state === 'STARTED' ? 'gestartet' : arr?.state, arr?.parity?.running ? `Parity-Check ${arr.parity.progress} %` : arr?.parity?.status ? `Parität: ${parityText(arr.parity.status)}${arr.parity.errors ? `, ${arr.parity.errors} Fehler` : ''}` : null].filter(Boolean).join(' · '))),
     );
 
     const disks = h('div', { class: 'card' }, h('h3', {}, icon('harddisk'), 'Platten'),
@@ -94,7 +97,30 @@ export function renderServer(view, actions) {
         h('span', { class: 'val' }, s.ok ? `${s.ms} ms` : s.error || (s.status ? 'HTTP ' + s.status : '…')),
         h('span', { class: 'val', style: { width: '60px', textAlign: 'right' } }, s.uptime24h != null ? `${s.uptime24h} %` : ''))))) : null;
 
-    root.replaceChildren(cards, h('div', { class: 'server-cols' }, h('div', {}, vms, containers), h('div', {}, disks, svc)));
+    root.replaceChildren(cards, h('div', { class: 'server-cols' }, h('div', {}, vms, containers), h('div', {}, healthCard(d, capPct), disks, svc)));
+  }
+
+  // Gesundheit auf einen Blick: was ist auffällig?
+  function healthCard(d, capPct) {
+    const arr = d.array || {};
+    const disks = [...(arr.disks || [])];
+    const checks = [];
+    const hot = disks.filter((x) => x.temp != null).sort((a, b) => b.temp - a.temp)[0];
+    if (hot) checks.push([hot.temp >= 50 ? 'bad' : hot.temp >= 45 ? 'warn' : 'ok', 'thermometer', `Wärmste Platte: ${hot.name} mit ${hot.temp} °C`]);
+    const broken = disks.filter((x) => x.status && !/^DISK_(OK|NP|NP_DSBL)$/.test(x.status));
+    checks.push(broken.length ? ['bad', 'harddisk-remove', `Plattenfehler: ${broken.map((x) => `${x.name} (${x.status})`).join(', ')}`] : ['ok', 'harddisk', `Alle ${disks.length} Platten in Ordnung`]);
+    if (capPct) checks.push([capPct >= 92 ? 'bad' : capPct >= 85 ? 'warn' : 'ok', 'database', `Array zu ${capPct.toFixed(0)} % belegt${capPct >= 85 ? ' – bald aufräumen oder erweitern' : ''}`]);
+    const full = disks.filter((x) => x.total && x.used / x.total >= 0.95 && x.type === 'DATA');
+    if (full.length) checks.push(['warn', 'harddisk-plus', `Fast voll: ${full.map((x) => x.name).join(', ')} (neue Dateien landen auf anderen Platten)`]);
+    if (arr.parity?.status) checks.push([arr.parity.errors ? 'bad' : arr.parity.running ? 'warn' : 'ok', 'shield-check-outline', arr.parity.running ? `Paritätsprüfung läuft (${arr.parity.progress} %)` : `Letzte Paritätsprüfung: ${parityText(arr.parity.status)}${arr.parity.errors ? `, ${arr.parity.errors} Fehler` : ''}`]);
+    if (d.mem?.pct != null) checks.push([d.mem.pct >= 90 ? 'warn' : 'ok', 'memory', `RAM zu ${d.mem.pct.toFixed(0)} % genutzt`]);
+    const stopped = d.containers.filter((c) => c.autoStart && !running(c.state));
+    if (stopped.length) checks.push(['warn', 'docker', `Autostart-Container aus: ${stopped.map((c) => c.name).join(', ')}`]);
+    const worst = checks.some((c) => c[0] === 'bad') ? 'bad' : checks.some((c) => c[0] === 'warn') ? 'warn' : 'ok';
+    return h('div', { class: 'card health ' + worst }, h('h3', {}, icon(worst === 'ok' ? 'heart-pulse' : 'alert-outline'), 'Gesundheit', h('span', { class: 'spacer' }),
+      h('span', { class: 'chip ' + worst }, h('span', { class: 'dot' }), { ok: 'alles gut', warn: 'beobachten', bad: 'Handlungsbedarf' }[worst])),
+      h('div', { class: 'list' }, checks.map(([lvl, ic, text]) => h('div', { class: 'list-item' }, h('span', { class: 'fresh', style: { background: `var(--${lvl})` } }), icon(ic), h('span', { class: 'grow' }, text)))),
+      h('div', { class: 'tile-sub', style: { marginTop: '8px' } }, 'Warnungen dazu kommen automatisch (Regel „Server-Gesundheit“ in den Einstellungen).'));
   }
 
   function resCard(kind, item) {

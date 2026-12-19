@@ -62,6 +62,26 @@ Docker-Container auf Unraid.
   auch die Hütte; dazu Alarm-Regeln wie „Frost an der Hütte unter 0 °C“.
 - **Kalender & Müllabfuhr**: ICS-Kalender (Abfallkalender der Gemeinde, Google, Nextcloud)
   als Kachel, Tonnen farbig, Erinnerung am Vorabend. Kopf weiß auch, welche Tonne morgen dran ist.
+- **Neu in v0.5**
+  - **Energie-Seite**: Live-Energiefluss (PV → Haus/Akku/Netz), Autarkie, Eigenverbrauch,
+    Kosten und Vergütung heute, 24-h-Verlauf und PV-Prognose mit den besten Stunden für
+    Waschmaschine & Co. – Sensoren einmal auswählen, fertig.
+  - **Verteilerplaner**: Sicherungskasten als Hutschiene nachbauen (LS, FI, FI/LS,
+    Hauptschalter, Überspannungsschutz, Schütz, Zähler, Klemmen). Stromkreise, Räume,
+    Leitung, Phase, Live-Messwert aus HA, Suche („Wo ist die Küche?“), Beschriftungsstreifen
+    drucken, Plausibilitätsprüfung (Steckdosen ohne FI, Querschnitt zu klein, Reihe zu voll).
+    Die KI kennt den Plan: „Welche Sicherung ist die Waschmaschine?“
+  - **Musik-Kachel** mit Cover, Fortschritt (Spulen per Tipp), Lautstärke und Quelle.
+  - **Wecker-Kachel**: Weckzeit eines ESPHome-Weckers stellen, an/aus, nächster Handy-Wecker.
+  - **Minecraft-Kachel**: online?, Spieler mit Köpfen, Version, Mods, Ping; startet die VM,
+    wenn der Server aus ist. Spieler-Beitritte landen in der Chronik.
+  - **Server-Gesundheit**: Platten-Temperatur, Fehler, Füllstand, Parität, RAM und
+    gestoppte Autostart-Container auf einen Blick – mit Alarmregel.
+  - **Befehlspalette** (Strg+K oder /): Seiten, Geräte, Projekte, VMs und Container suchen
+    oder direkt „licht aus“ tippen.
+  - **Barcode-Scan** in der Stückliste (Kamera oder USB-Scanner).
+  - **Einheitliches Design** – die Werkstatt nutzt jetzt dieselben Farben, Schriften,
+    Rundungen und Knöpfe wie der Rest.
 - Als **App installierbar** (PWA) auf Android, iOS und Linux.
 
 Keine externen Node-Abhängigkeiten: Server und Oberfläche laufen mit Node 22 pur.

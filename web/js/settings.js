@@ -153,6 +153,11 @@ function rulesCard() {
         params.append(h('button', { type: 'button', class: 'btn', onclick: async () => { const id = await pickEntity(); if (id) { r.entity = id; lbl.textContent = friendly(S.states.get(id), id); } } }, icon('magnify'), lbl), opSel(r), num(r, 'value', 'Wert'), num(r, 'minutes', 'seit min'));
       }
       if (r.type === 'service_down') params.append(h('input', { class: 'input', value: r.url || '', placeholder: 'http://…', oninput: (e) => (r.url = e.target.value) }), h('input', { class: 'input', value: r.label || '', placeholder: 'Name', oninput: (e) => (r.label = e.target.value) }));
+      if (r.type === 'server_health') {
+        if (r.temp == null) r.temp = 50;
+        if (r.fill == null) r.fill = 92;
+        params.append(h('span', { class: 'tile-sub', style: { alignSelf: 'center' } }, 'Platte ab °C'), num(r, 'temp', '°C'), h('span', { class: 'tile-sub', style: { alignSelf: 'center' } }, 'Array ab %'), num(r, 'fill', '%'));
+      }
       if (r.type === 'weather') {
         r.metric ||= 'frost';
         if (r.value == null) r.value = 0;

@@ -403,3 +403,75 @@ export async function bodyEditor() {
     onClose: () => { live.src = ''; },
   });
 }
+
+// ---------- Barcode / QR scannen (Kamera oder USB-Scanner) ----------
+/**
+ * Öffnet einen Scan-Dialog. Mit Kamera (BarcodeDetector, Chrome auf Android/ChromeOS/macOS) oder
+ * mit einem USB-Handscanner, der den Code wie eine Tastatur eintippt. Ruft onCode(code) auf.
+ */
+export function barcodeDialog(onCode, title = 'Barcode scannen') {
+  let stream = null, raf = 0, done = false;
+  const video = h('video', { class: 'scan-video', playsinline: true, muted: true });
+  const typed = h('input', { class: 'hud-input', placeholder: 'USB-Scanner: einfach scannen – oder Code eintippen + Enter', autofocus: true });
+  const status = h('div', { class: 'tile-sub', style: { whiteSpace: 'normal' } });
+  const finish = (code) => {
+    if (done || !code) return;
+    done = true;
+    try { navigator.vibrate?.(60); } catch {}
+    close();
+    onCode(String(code).trim());
+  };
+  typed.onkeydown = (e) => e.key === 'Enter' && finish(typed.value);
+  const stop = () => { cancelAnimationFrame(raf); stream?.getTracks().forEach((t) => t.stop()); };
+  const close = modal([icon('barcode-scan'), title], h('div', { class: 'scan-box' }, video, status, typed), { onClose: stop });
+  (async () => {
+    if (!('BarcodeDetector' in window)) {
+      status.textContent = 'Kamera-Scan kann dieser Browser nicht (geht in Chrome auf Android). Ein USB-Handscanner funktioniert überall.';
+      video.remove();
+      return;
+    }
+    if (!window.isSecureContext) { status.textContent = 'Die Kamera gibt der Browser nur über HTTPS frei. USB-Scanner geht trotzdem.'; video.remove(); return; }
+    try {
+      const det = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'qr_code', 'data_matrix', 'upc_a', 'upc_e'] });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      video.srcObject = stream;
+      await video.play();
+      status.textContent = 'Code vor die Kamera halten …';
+      const loop = async () => {
+        if (done || !video.isConnected) return stop();
+        try { const r = await det.detect(video); if (r[0]?.rawValue) return finish(r[0].rawValue); } catch {}
+        raf = requestAnimationFrame(loop);
+      };
+      loop();
+    } catch (e) {
+      status.textContent = 'Kamera nicht verfügbar: ' + e.message;
+      video.remove();
+    }
+  })();
+}
+
+/** Gescannten Code in der Stückliste verbuchen: vorhandenes Teil abhaken, sonst neu anlegen. */
+export function scanIntoParts(p, save, redraw) {
+  barcodeDialog((code) => {
+    const hit = p.parts.find((x) => x.code === code);
+    if (hit) {
+      hit.have = true;
+      save(); redraw();
+      toast(`${hit.name}: vorhanden ✓`);
+      return;
+    }
+    const other = S.projects.flatMap((q) => q.parts.filter((x) => x.code === code).map((x) => ({ ...x, from: q.name })))[0];
+    const name = h('input', { class: 'hud-input', value: other?.name || '', placeholder: 'Wie heißt das Teil?' });
+    const qty = h('input', { class: 'hud-input', type: 'number', value: 1, style: { width: '80px' } });
+    const close = modal([icon('barcode'), `Neuer Code ${code}`], h('div', {},
+      other ? h('p', { class: 'tile-sub', style: { whiteSpace: 'normal' } }, `Bekannt aus „${other.from}“.`) : null,
+      h('div', { style: { display: 'flex', gap: '6px' } }, name, qty)), {
+      actions: (c) => [h('button', { class: 'btn primary', onclick: () => {
+        if (!name.value.trim()) return;
+        p.parts.push({ id: Math.random().toString(36).slice(2, 9), name: name.value.trim(), qty: Number(qty.value) || 1, have: true, code });
+        save(); redraw(); c();
+      } }, icon('plus'), 'Hinzufügen')],
+    });
+    setTimeout(() => name.focus(), 50);
+  }, 'Teil scannen');
+}

@@ -8,6 +8,9 @@ import { github } from './github.js';
 import { inventreeSearch, uploadPath } from './maker.js';
 import fs from 'node:fs';
 import * as weather from './weather.js';
+import * as minecraft from './minecraft.js';
+import * as energy from './energy.js';
+import * as panel from './panel.js';
 import { quick, pickTools } from './quick.js';
 import * as calendar from './calendar.js';
 import * as wbench from './workbench.js';
@@ -151,6 +154,26 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { site: { type: 'string', description: 'Name des Standorts, z. B. „Waldhütte“' } } },
   },
   {
+    name: 'minecraft_status',
+    description: 'Status der Minecraft-Server aus dem Dashboard: online, Spieler (mit Namen), Version, Beschreibung.',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'energy_status',
+    description: 'Strom im Haus: PV-Leistung, Netzbezug/Einspeisung, Hausverbrauch, Akku, Tageswerte (kWh, Autarkie) und PV-Prognose.',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'server_health',
+    description: 'Gesundheit des Unraid-Servers: Plattentemperaturen und -zustand, Array-Füllstand, Paritätsprüfung, CPU/RAM.',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'panel_lookup',
+    description: 'Verteilerplaner: welche Sicherung/welcher FI gehört zu welchem Raum oder Stromkreis. Leere Suche = ganzer Verteiler.',
+    input_schema: { type: 'object', properties: { query: { type: 'string', description: 'Raum oder Stromkreis, z. B. „Küche“' } } },
+  },
+  {
     name: 'calendar_upcoming',
     description: 'Nächste Termine aus den Kalendern im Dashboard, inkl. Müllabfuhr (welche Tonne wann).',
     input_schema: { type: 'object', properties: { days: { type: 'number' } } },
@@ -199,6 +222,23 @@ export async function runTool(name, input, projectId) {
       const site = weather.sitesWithCoords().find((x) => input.site && x.name.toLowerCase().includes(String(input.site).toLowerCase()));
       return weather.summary(site?.id);
     }
+    case 'energy_status':
+      return energy.summary();
+    case 'server_health': {
+      const o = await unraid.overview();
+      const cap = o.array?.capacity;
+      return {
+        array: o.array?.state, belegt_prozent: cap?.total ? Math.round((Number(cap.used) / Number(cap.total)) * 100) : null,
+        paritaet: o.array?.parity?.status,
+        platten: (o.array?.disks || []).map((d) => ({ name: d.name, temperatur: d.temp, zustand: d.status, belegt_prozent: d.total ? Math.round((d.used / d.total) * 100) : null })),
+        cpu_prozent: o.cpu != null ? Math.round(o.cpu) : null, ram_prozent: o.mem?.pct != null ? Math.round(o.mem.pct) : null,
+        fehler: o.errors,
+      };
+    }
+    case 'panel_lookup':
+      return panel.lookup(input.query);
+    case 'minecraft_status':
+      return minecraft.allServers();
     case 'calendar_upcoming': {
       const { events, errors } = await calendar.allUpcoming(Math.min(Number(input.days) || 7, 31));
       return { termine: events.slice(0, 40).map((e) => ({ wann: new Date(e.start).toLocaleString('de-DE', e.allDay ? { weekday: 'short', day: '2-digit', month: '2-digit' } : { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }), was: e.summary, tonne: e.waste?.kind })), fehler: errors.length ? errors : undefined };

@@ -4,7 +4,7 @@ import { pickEntity, pickMeshNode } from './editor.js';
 import { nodeName } from './tiles.js';
 import { startBackground } from './hud-bg.js';
 import { githubTab, diaryTab, resourcesTab, esphomeTab, partsStock, linkPart, reposPanel, repoSummary, resourceStatus } from './workshop-extra.js';
-import { identifyDialog, timerWidget, measureTab, printTab, docsTab, releasesPanel, bodyEditor, filamentDialog } from './workbench-ui.js';
+import { identifyDialog, timerWidget, measureTab, printTab, docsTab, releasesPanel, bodyEditor, filamentDialog, scanIntoParts } from './workbench-ui.js';
 
 const STATUS = { idea: 'Idee', active: 'In Arbeit', paused: 'Pausiert', done: 'Fertig' };
 const TABS = [['overview', 'Übersicht'], ['tasks', 'Aufgaben'], ['diary', 'Tagebuch'], ['parts', 'Teile'], ['notes', 'Notizen'], ['docs', 'Doku'], ['esphome', 'ESPHome'], ['measure', 'Messen'], ['print', '3D-Druck'], ['github', 'GitHub'], ['server', 'Server'], ['sensors', 'Sensoren'], ['links', 'Links']];
@@ -41,17 +41,17 @@ export function renderWorkshop(view, initialId) {
   // ---------- Kopfzeile ----------
   const clock = h('span', { class: 'clock' });
   const stats = h('div', { class: 'hud-stats' });
-  const tick = () => (clock.textContent = new Date().toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).toUpperCase());
+  const tick = () => (clock.textContent = new Date().toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
   tick();
   const iv = setInterval(tick, 1000);
   let kopf = {};
   const drawStats = () => {
     const meshOnline = [...S.mesh.nodes.values()].filter((n) => Date.now() - (n.lastSeen || 0) < 2 * 3600e3).length;
     stats.replaceChildren(
-      h('span', { class: 'hud-stat' + (S.ha.status === 'connected' ? ' ok' : '') }, h('i'), `HA ${S.states.size}`),
-      h('span', { class: 'hud-stat' + (S.mesh.status?.connected ? ' ok' : '') }, h('i'), `MESH ${meshOnline}/${S.mesh.nodes.size}`),
-      h('span', { class: 'hud-stat' + (kopf.brain === 'ok' ? ' ok' : '') }, h('i'), 'KOPF'),
-      h('span', { class: 'hud-stat' + (S.settings.anthropicKey ? ' ok' : '') }, h('i'), 'CLAUDE'));
+      h('span', { class: 'hud-stat' + (S.ha.status === 'connected' ? ' ok' : '') }, h('i'), `Home Assistant · ${S.states.size}`),
+      h('span', { class: 'hud-stat' + (S.mesh.status?.connected ? ' ok' : '') }, h('i'), `Mesh · ${meshOnline}/${S.mesh.nodes.size}`),
+      h('span', { class: 'hud-stat' + (kopf.brain === 'ok' ? ' ok' : '') }, h('i'), 'Kopf'),
+      h('span', { class: 'hud-stat' + (S.settings.anthropicKey ? ' ok' : '') }, h('i'), 'Claude'));
   };
   const refreshKopf = () => api('/kopf/status').then((k) => { kopf = k; drawStats(); }).catch(() => {});
   refreshKopf();
@@ -70,7 +70,7 @@ export function renderWorkshop(view, initialId) {
   applyMobile();
 
   root.append(h('div', { class: 'hud-inner' },
-    h('div', { class: 'hud-top' }, h('span', { class: 'title' }, h('span', { class: 'blink' }), 'Werkstatt'), stats,
+    h('div', { class: 'hud-top' }, h('h1', { class: 'title' }, 'Werkstatt'), stats,
       h('div', { class: 'hud-tools' }, timerWidget(),
         h('button', { class: 'hud-btn icon', title: 'Bauteil erkennen', onclick: () => identifyDialog(sel, () => save(), () => drawCenter()) }, icon('magnify-scan')),
         h('button', { class: 'hud-btn icon', title: 'Serieller Monitor', onclick: () => import('./esptools.js').then((m) => m.serialMonitor()) }, icon('console')),
@@ -187,7 +187,7 @@ export function renderWorkshop(view, initialId) {
         h('select', { class: 'hud-input', onchange: (e) => { p.status = e.target.value; save(); drawLeft(); } }, Object.entries(STATUS).map(([k, l]) => h('option', { value: k, selected: k === p.status }, l))),
         h('input', { type: 'color', value: p.color || '#00d8ff', title: 'Projektfarbe', style: { width: '34px', height: '28px', border: 0, background: 'none', padding: 0 }, oninput: (e) => { p.color = e.target.value; save(); drawLeft(); drawCenter(); } }),
         h('input', { type: 'range', min: 0, max: 100, value: p.progress, title: 'Fortschritt manuell', style: { width: '110px' }, onchange: (e) => { p.progress = Number(e.target.value); p.autoProgress = false; save(); drawLeft(); drawCenter(); } }),
-        h('span', { style: { fontFamily: 'var(--mono)', fontSize: '11px', opacity: 0.6 } }, 'geändert ' + ago(p.updated)),
+        h('span', { style: { fontSize: '12px', color: 'var(--muted)' } }, 'geändert ' + ago(p.updated)),
         h('button', { class: 'hud-btn icon danger', title: 'Projekt löschen', onclick: async () => {
           if (!confirm(`Projekt „${p.name}“ löschen?`)) return;
           await api('/projects/' + p.id, { method: 'DELETE' });
@@ -245,10 +245,11 @@ export function renderWorkshop(view, initialId) {
       const addPart = () => { if (!name.value.trim()) return; p.parts.push({ id: Math.random().toString(36).slice(2, 9), name: name.value.trim(), qty: Number(qty.value) || 1, have: false }); save(); drawCenter(); };
       name.onkeydown = (e) => e.key === 'Enter' && addPart();
       add(h('div', { style: { display: 'flex', gap: '6px' } }, name, qty, h('button', { class: 'hud-btn', onclick: addPart }, icon('plus')),
-          h('button', { class: 'hud-btn', title: 'Bauteil per Foto erkennen', onclick: () => identifyDialog(p, save, drawCenter) }, icon('magnify-scan'))),
+          h('button', { class: 'hud-btn', title: 'Bauteil per Foto erkennen', onclick: () => identifyDialog(p, save, drawCenter) }, icon('magnify-scan')),
+          h('button', { class: 'hud-btn', title: 'Barcode/QR scannen (Kamera oder USB-Scanner)', onclick: () => scanIntoParts(p, save, drawCenter) }, icon('barcode-scan'))),
         (partsBox = h('div', { style: { marginTop: '8px' } }, p.parts.map((x, i) => h('div', { class: 'task' + (x.have ? ' done' : '') },
           h('button', { class: 'chk', title: 'vorhanden', onclick: () => { x.have = !x.have; save(); drawCenter(); } }, x.have ? '✓' : ''),
-          h('span', { class: 't' }, `${x.qty}× ${x.name}`),
+          h('span', { class: 't' }, `${x.qty}× ${x.name}`, x.code ? h('span', { class: 'gh-meta', style: { marginLeft: '8px' } }, icon('barcode'), ' ', x.code) : null),
           x.inventree ? h('span', { class: 'gh-meta', 'data-pk': x.inventree }, 'Lager …') : null,
           S.settings.inventreeUrl ? h('button', { class: 'hud-btn icon', title: 'Mit Teilelager verknüpfen', onclick: () => linkPart(x, save, drawCenter) }, icon('package-variant-closed')) : null,
           h('button', { class: 'x', onclick: () => { p.parts.splice(i, 1); save(); drawCenter(); } }, '×'))))),
@@ -333,7 +334,7 @@ export function renderWorkshop(view, initialId) {
       const ideas = sel
         ? (sel.repo ? [`Was hat sich zuletzt in ${sel.repo} getan?`, 'Was sind die nächsten sinnvollen Schritte?', 'Läuft der Build gerade?'] : [`Erstelle eine Teileliste für ${sel.name}`, 'Was sind die nächsten sinnvollen Schritte?', 'Schreib mir eine ESPHome-YAML dafür'])
         : ['Welche Mesh-Nodes sind gerade offline?', 'Mach im Wohnzimmer das Licht auf 30 %'];
-      log.append(h('div', { class: 'ai-empty' }, `${provider === 'claude' ? 'CLAUDE' : 'KOPF'} BEREIT`, h('br'), sel ? `Kontext: ${sel.name}` : 'Kein Projekt gewählt',
+      log.append(h('div', { class: 'ai-empty' }, `${provider === 'claude' ? 'Claude' : 'Kopf'} ist bereit`, h('br'), sel ? `Kontext: ${sel.name}` : 'Kein Projekt gewählt',
         h('div', { class: 'suggest' }, ideas.map((t) => h('button', { class: 'hud-btn', onclick: () => { input.value = t; send(); } }, t)))));
     }
     logBox.scrollTop = logBox.scrollHeight;

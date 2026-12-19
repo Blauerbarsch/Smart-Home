@@ -20,13 +20,16 @@ import * as fieldbus from './fieldbus.js';
 import './meshcmd.js';
 import { ask } from './llm.js';
 import * as weather from './weather.js';
-import { quick, pickTools } from './quick.js';
+import * as minecraft from './minecraft.js';
+import * as energy from './energy.js';
+import * as panel from './panel.js';
+import { quick, pickTools, parse as parseQuick } from './quick.js';
 import * as calendar from './calendar.js';
 
 const PORT = Number(process.env.PORT || 8080);
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
 const PASSWORD = process.env.APP_PASSWORD || '';
-const VERSION = '0.4.3';
+const VERSION = '0.5.0';
 
 // ---------- Anmeldung (optional über APP_PASSWORD) ----------
 const sessions = new Set(store.readJson('sessions.json', []));
@@ -200,6 +203,40 @@ route('POST', '/api/ha/service', async (req, res) => {
 });
 route('GET', '/api/ha/camera/:entity', async (req, res, p) => {
   await pipeFetch(res, await ha.rest(`/api/camera_proxy/${encodeURIComponent(p.entity)}`));
+});
+// Cover-Bild eines Media-Players (Spotify, Sonos …) – über HA, damit kein Token im Browser landet
+route('GET', '/api/ha/picture/:entity', async (req, res, p) => {
+  const st = ha.states.get(p.entity);
+  const pic = st?.attributes?.entity_picture;
+  if (!pic) return json(res, 404, { error: 'Kein Bild' });
+  if (/^https:\/\//.test(pic)) return pipeFetch(res, await fetch(pic, { signal: AbortSignal.timeout(10000) }));
+  await pipeFetch(res, await ha.rest(pic));
+});
+// Befehlspalette: einfache Schaltbefehle prüfen (dry) oder ausführen
+route('POST', '/api/quick', async (req, res) => {
+  const { text, dry } = await body(req);
+  if (dry) return json(res, 200, { match: parseQuick(text) });
+  const r = await quick(text);
+  if (r) chronik.add({ source: 'haus', kind: 'befehl', title: r.reply.replace(/\.$/, ''), detail: text, ref: r.entity, icon: 'console-line' });
+  json(res, 200, r ? { handled: true, ...r } : { handled: false });
+});
+
+// Energie
+route('GET', '/api/energy', (req, res) => json(res, 200, { ...energy.now(), keys: energy.KEYS }));
+route('GET', '/api/energy/history', async (req, res, p, q) => {
+  try { json(res, 200, await energy.history(Math.min(Number(q.get('hours')) || 24, 72))); } catch (e) { json(res, 200, { series: {}, error: e.message }); }
+});
+route('GET', '/api/energy/forecast', async (req, res) => json(res, 200, (await energy.forecast()) || {}));
+
+// Verteilerplaner
+route('GET', '/api/panel', (req, res) => { const p = panel.get(); json(res, 200, { ...p, checks: panel.check(p) }); });
+route('PUT', '/api/panel', async (req, res) => { const p = panel.save(await body(req)); json(res, 200, { ...p, checks: panel.check(p) }); });
+
+// Minecraft-Server abfragen (Server List Ping)
+route('GET', '/api/minecraft', async (req, res, p, q) => {
+  const host = String(q.get('host') || '').trim();
+  if (!/^[\w.\-:\[\]]+$/.test(host)) return json(res, 400, { error: 'Ungültige Adresse' });
+  json(res, 200, await minecraft.query(host, Number(q.get('port')) || 25565));
 });
 route('GET', '/api/ha/history/:entity', async (req, res, p, q) => {
   const hours = Math.min(Number(q.get('hours')) || 24, 24 * 14);
@@ -418,7 +455,7 @@ route('POST', '/api/agent/call', async (req, res) => {
   try {
     const result = await runTool(name, input || {}, projectId);
     broadcast('agent', { name, input, at: Date.now() });
-    if (!['find_entities', 'mesh_nodes', 'server_status', 'repo_info', 'chronik_search', 'list_timers', 'parts_search', 'diary_add', 'set_timer', 'automation_draft', 'get_weather', 'calendar_upcoming'].includes(name)) {
+    if (!['find_entities', 'mesh_nodes', 'server_status', 'repo_info', 'chronik_search', 'list_timers', 'parts_search', 'diary_add', 'set_timer', 'automation_draft', 'get_weather', 'calendar_upcoming', 'minecraft_status', 'energy_status', 'panel_lookup', 'server_health'].includes(name)) {
       chronik.add({ source: 'ki', kind: name, title: `Kopf: ${name.replace(/_/g, ' ')}`, detail: JSON.stringify(input).slice(0, 200), icon: 'robot-outline' });
     }
     json(res, 200, { result });
@@ -586,6 +623,7 @@ server.listen(PORT, () => {
   mesh.restart();
   alerts.start();
   weather.watch.start();
+  minecraft.startWatch();
   calendar.startReminders();
   github.start();
   services.startChecks();

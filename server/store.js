@@ -71,6 +71,9 @@ const DEFAULT_CONFIG = {
     pollenRegion: '',
     pvKwp: 0,
     pvRatio: 0.85,
+    energy: {},
+    energyPrice: 0,
+    feedinPrice: 0,
   },
   sites: [],
   tabs: [
@@ -117,6 +120,17 @@ if (!config.migrations.includes('v3-chronik-automations')) {
   if (!config.tabs.some((t) => t.type === 'automations')) config.tabs.splice(at(), 0, { id: 'automations', name: 'Automationen', icon: 'robot', type: 'automations' });
   if (!config.tabs.some((t) => t.type === 'chronik')) config.tabs.splice(at(), 0, { id: 'chronik', name: 'Chronik', icon: 'timeline-text-outline', type: 'chronik' });
   config.migrations.push('v3-chronik-automations');
+  writeJson('config.json', config);
+}
+
+if (!config.migrations.includes('v5-energie-verteiler')) {
+  const after = (type) => { const i = config.tabs.findIndex((t) => t.type === type); return i < 0 ? config.tabs.length : i + 1; };
+  if (!config.tabs.some((t) => t.type === 'energy')) config.tabs.splice(after('server'), 0, { id: 'energie', name: 'Energie', icon: 'home-lightning-bolt-outline', type: 'energy' });
+  if (!config.tabs.some((t) => t.type === 'panel')) {
+    const i = config.tabs.findIndex((t) => t.type === 'workshop');
+    config.tabs.splice(i < 0 ? config.tabs.length : i, 0, { id: 'verteiler', name: 'Verteiler', icon: 'fuse', type: 'panel' });
+  }
+  config.migrations.push('v5-energie-verteiler');
   writeJson('config.json', config);
 }
 

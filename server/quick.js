@@ -120,6 +120,10 @@ const GROUPS = [
   [/nick|schuettel|zwinker|umschau|kopf beweg|bewegung/, ['kopf_move']],
   [/automation|automatisier|wenn .* dann|jeden (tag|morgen|abend)/, ['automation_draft', 'find_entities']],
   [/wetter|regn|regen|schirm|schnee|frost|glaette|gewitter|sturm|wind|unwetter|warnung|pollen|heuschnupfen|sonne|grad draussen|draussen/, ['get_weather']],
+  [/minecraft|spieler|zocken|online/, ['minecraft_status']],
+  [/strom|energie|pv|solar|einspeis|verbrauch|akku|autark|kwh|watt/, ['energy_status']],
+  [/platte|festplatte|array|paritaet|server.*(gesund|warm|heiss|voll)|speicher/, ['server_health']],
+  [/sicherung|verteiler|\bfi\b|\bls\b|stromkreis|ausgeloest|rausgeflogen/, ['panel_lookup']],
   [/muell|tonne|abfuhr|termin|kalender|morgen frueh|naechste woche/, ['calendar_upcoming']],
 ];
 

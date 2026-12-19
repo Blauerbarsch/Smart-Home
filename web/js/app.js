@@ -3,6 +3,7 @@ import { renderGrid } from './grid.js';
 import { renderSettings } from './settings.js';
 import { bellButton, updateButton, showAlert } from './notify.js';
 import { currentProfile, tabVisible, applyKiosk, fullscreen, kioskConfig } from './kiosk.js';
+import { openPalette, installPalette } from './palette.js';
 
 const view = document.getElementById('view');
 let cleanup = null;
@@ -161,7 +162,7 @@ function route() {
   document.getElementById('page-title').textContent = tab.name;
   document.getElementById('topbar').style.display = tab.type === 'workshop' ? 'none' : '';
   const actions = document.getElementById('top-actions');
-  actions.replaceChildren(...[updateButton(), bellButton(),
+  actions.replaceChildren(...[h('button', { class: 'btn icon', title: 'Suchen & Befehle (Strg+K)', onclick: openPalette }, icon('magnify')), updateButton(), bellButton(),
     kioskConfig().enabled ? h('button', { class: 'btn icon', title: 'Vollbild', onclick: fullscreen }, icon('fullscreen')) : null].filter(Boolean));
   view.replaceChildren();
   view.className = '';
@@ -193,12 +194,17 @@ function route() {
   } else if (type === 'floorplan') {
     view.className = 'full';
     import('./floorplan.js').then((m) => { if (S.current === tab) cleanup = m.renderFloorplan(tab, view, actions); });
+  } else if (type === 'energy') {
+    import('./energy-ui.js').then((m) => { if (S.current === tab) cleanup = m.renderEnergy(view, actions); });
+  } else if (type === 'panel') {
+    import('./panel-ui.js').then((m) => { if (S.current === tab) cleanup = m.renderPanel(view, actions); });
   } else if (type === 'settings') {
     cleanup = renderSettings(view, () => { renderNav(); route(); });
   }
 }
 
 addEventListener('hashchange', route);
+installPalette();
 
 // Unraid- und Dienst-Status für Kacheln regelmäßig holen
 async function pollUnraid() {

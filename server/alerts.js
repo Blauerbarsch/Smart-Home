@@ -15,10 +15,12 @@ export const RULE_TYPES = {
   service_down: 'Dienst nicht erreichbar',
   container_stopped: 'Container/VM gestoppt',
   weather: 'Wetter-Vorhersage (DWD)',
+  server_health: 'Server-Gesundheit (Platten, Array)',
 };
 
 const DEFAULT_RULES = [
   { id: 'r-mesh-offline', name: 'Mesh-Node länger offline', type: 'mesh_offline', node: '*', minutes: 120, enabled: true, cooldown: 360, channels: ['browser', 'ha', 'ntfy'] },
+  { id: 'r-server-health', name: 'Server-Gesundheit', type: 'server_health', temp: 50, fill: 92, enabled: true, cooldown: 720, channels: ['browser', 'ha', 'ntfy'] },
   { id: 'r-mesh-battery', name: 'Mesh-Akku niedrig', type: 'mesh_metric', node: '*', metric: 'battery', op: '<', value: 20, enabled: true, cooldown: 720, channels: ['browser', 'ha', 'ntfy'] },
 ];
 
@@ -29,12 +31,17 @@ class Alerts extends EventEmitter {
     super();
     const saved = readJson('alerts.json', { rules: DEFAULT_RULES, state: {} });
     this.rules = saved.rules;
+    // Neue Standard-Regeln einmalig ergänzen (bestehende Installationen)
+    if (!this.rules.some((r) => r.type === 'server_health') && !(saved.added || []).includes('server_health')) {
+      this.rules.push(DEFAULT_RULES.find((r) => r.type === 'server_health'));
+      this.added = [...(saved.added || []), 'server_health'];
+    } else this.added = saved.added || [];
     this.state = saved.state || {}; // key → {firing, since, notified}
     this.extra = {}; // Daten von außen (Dienst-Checks, Unraid)
   }
 
   save() {
-    writeJson('alerts.json', { rules: this.rules, state: this.state });
+    writeJson('alerts.json', { rules: this.rules, state: this.state, added: this.added });
   }
 
   start() {
@@ -91,6 +98,24 @@ class Alerts extends EventEmitter {
         if (!item) return [];
         const running = ['RUNNING'].includes(String(item.state).toUpperCase());
         return [{ key: rule.id, firing: !running, title: `${rule.target} läuft nicht`, text: `${rule.target} ist im Zustand ${item.state}.` }];
+      }
+      case 'server_health': {
+        // Platten zu warm, Plattenfehler, Array fast voll – aus der Unraid-Übersicht
+        const o = this.extra.unraid;
+        if (!o?.array) return [];
+        const out = [];
+        const maxTemp = Number(rule.temp) || 50;
+        const maxFill = Number(rule.fill) || 90;
+        for (const d of o.array.disks || []) {
+          if (d.temp != null) out.push({ key: `${rule.id}:temp:${d.name}`, firing: d.temp >= maxTemp, title: `${d.name} ist ${d.temp} °C warm`, text: `Platte ${d.name} hat ${d.temp} °C (Grenze ${maxTemp} °C). Lüfter und Luftstrom prüfen.` });
+          if (d.status) out.push({ key: `${rule.id}:err:${d.name}`, firing: !/^DISK_(OK|NP|NP_DSBL)$/.test(d.status), title: `${d.name}: ${d.status}`, text: `Unraid meldet für ${d.name} den Zustand ${d.status}.` });
+        }
+        const cap = o.array.capacity;
+        if (cap?.total) {
+          const pct = Math.round((Number(cap.used) / Number(cap.total)) * 100);
+          out.push({ key: `${rule.id}:fill`, firing: pct >= maxFill, title: `Array zu ${pct} % voll`, text: `Das Array ist zu ${pct} % belegt (Grenze ${maxFill} %).` });
+        }
+        return out;
       }
       case 'weather': {
         // Vorhersage der nächsten 24 h je Standort (vom Wetter-Modul geliefert)

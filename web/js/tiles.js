@@ -4,6 +4,7 @@ import {
   hexToRgb, sparkline, ago,
 } from './core.js';
 import { WEATHER_TILES } from './weather-ui.js';
+import { MEDIA_TILES } from './media-ui.js';
 
 const histCache = new Map();
 async function history(entityId, hours = 24) {
@@ -233,6 +234,7 @@ export const TILE_TYPES = {
     },
   },
   ...WEATHER_TILES,
+  ...MEDIA_TILES,
   clock: {
     label: 'Uhr & Begrüßung', icon: 'clock-outline', desc: 'Uhrzeit, Datum und Gruß',
     defaults: { w: 2, h: 1 },
@@ -509,7 +511,7 @@ export const TILE_TYPES = {
           tile.h > 1 ? h('img', { class: 'cam', src: `/api/printer/${tile.id}/snapshot?t=${Date.now()}`, onerror: (e) => e.target.remove() }) : null,
           p.state === 'printing' ? h('div', { class: 'bar-mini' }, h('div', { style: { width: pct + '%' } })) : null,
           h('div', { class: 'tile-sub' }, [p.file, rem && `noch ${rem}`].filter(Boolean).join(' · ')),
-          h('div', { class: 'tile-row', style: { fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--muted)' } },
+          h('div', { class: 'tile-row', style: { fontSize: '12px', color: 'var(--muted)' } },
             `Düse ${p.extruder.temp?.toFixed(0) ?? '–'}/${p.extruder.target?.toFixed(0) ?? '–'} °C · Bett ${p.bed.temp?.toFixed(0) ?? '–'}/${p.bed.target?.toFixed(0) ?? '–'} °C`));
       }).catch((e) => { sub.textContent = e.message; });
       load();

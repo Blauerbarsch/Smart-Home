@@ -29,9 +29,9 @@ function nextAlarm() {
 }
 function serverChip() {
   const u = S.unraid; if (!u || u.error) return null;
-  const disks = [...(u.array?.disks || []), ...(u.array?.caches || [])];
+  const disks = u.array?.disks || [];
   const hot = disks.filter((d) => d.temp >= 50);
-  const full = disks.filter((d) => d.fsSize && d.fsUsed / d.fsSize >= 0.95);
+  const full = disks.filter((d) => d.total && d.used / d.total >= 0.95);
   const stopped = (u.containers || []).filter((c) => c.autoStart && !/RUNNING/i.test(c.state));
   if (hot.length) return ['bad', 'thermometer-alert', `${hot[0].name} ${hot[0].temp} °C`];
   if (full.length) return ['warn', 'harddisk', `${full[0].name} fast voll`];
@@ -48,7 +48,7 @@ export const HOME_TILES = {
     label: 'Begrüßung', icon: 'hand-wave-outline', desc: 'Guten Morgen/Abend mit Tageszusammenfassung: Lichter an, Wetter, Wecker, offene Türen, Server, Musik',
     defaults: { w: 4, h: 1 },
     fields: [{ key: 'name', label: 'Name', kind: 'text', hint: 'z. B. dein Vorname' }, { key: 'site', label: 'Wetter-Standort', kind: 'site' }],
-    deps: () => all().filter((s) => ['light', 'person', 'media_player', 'binary_sensor', 'time', 'switch', 'input_boolean'].includes(dom(s))).map((s) => s.entity_id),
+    deps: () => [...all().filter((s) => ['light', 'person', 'media_player', 'binary_sensor', 'time'].includes(dom(s)) || /weck|alarm/i.test(s.entity_id)).map((s) => s.entity_id), 'unraid', 'alerts'],
     render(tile, el) {
       el.classList.add('greet');
       const home = persons().filter((p) => p.state === 'home').length, total = persons().length;
@@ -67,7 +67,7 @@ export const HOME_TILES = {
         const rain = o.nowcast?.text && !/Kein Regen/.test(o.nowcast.text) ? ` · ${o.nowcast.text}` : '';
         wx.replaceChildren(icon(wxIcon(o.current.icon)), `${Math.round(o.current.temp)} °C${rain}`);
         wx.style.display = '';
-        if (o.warnings?.list?.length) chips.append(h('span', { class: 'greet-chip bad' }, icon('alert'), o.warnings.list[0].event || 'Wetterwarnung'));
+        if (o.warnings?.list?.length) chips.append(h('span', { class: 'greet-chip bad' }, icon('alert'), o.warnings.list[0].label || o.warnings.list[0].headline || 'Wetterwarnung'));
       }).catch(() => {});
       const al = nextAlarm(); if (al) chips.append(h('span', { class: 'greet-chip' }, icon('alarm'), `Wecker ${al}`));
       for (const o of openings().slice(0, 2)) chips.append(h('span', { class: 'greet-chip warn' }, icon('door-open'), `${friendly(o)} offen`));

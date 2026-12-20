@@ -649,3 +649,17 @@ body::before { content: ''; position: fixed; inset: -20%; z-index: 0; pointer-ev
   background: radial-gradient(40% 35% at 15% 10%, rgba(var(--sky, 0, 216, 255), 0.07), transparent 70%), radial-gradient(35% 30% at 85% 90%, rgba(var(--sky2, 120, 80, 255), 0.05), transparent 70%); }
 @media (prefers-reduced-motion: no-preference) { body::before { animation: skyDrift 40s ease-in-out infinite alternate; } }
 @keyframes skyDrift { to { transform: translate(4%, 3%) scale(1.05); } }
+.slot { display: contents; }
+/* Wandtablet: keine Dauer-Animation am Kachelrand */
+body.kiosk .tile.on::after { animation: none; opacity: 0; }
+/* Schmale Geräte (1 TE): Beschriftung hochkant wie auf echten Streifen – so bleibt der ganze Text lesbar */
+.dist-row.has-narrow { padding-bottom: 96px; }
+.mod .strip { max-height: 34px; }
+.mod.narrow .strip { writing-mode: vertical-rl; text-align: left; left: 50%; right: auto; transform: translateX(-50%); max-height: 86px; max-width: 23px; line-height: 1.12; white-space: normal; }
+/* Handy-Feinschliff */
+@media (max-width: 700px) {
+  .energy .card h3 { flex-wrap: wrap; row-gap: 6px; }
+  .energy .card h3 .spacer { flex-basis: 100%; height: 0; }
+  .fnode .tile-sub { white-space: normal; }
+  .dist-row { grid-template-columns: repeat(var(--cols, 12), minmax(34px, 1fr)); min-width: calc(var(--cols, 12) * 34px + 12px); }
+}

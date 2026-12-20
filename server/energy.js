@@ -94,6 +94,13 @@ export async function history(hours = 24) {
     }
     series[key] = [...buckets.entries()];
   }
+  // Hausverbrauch ohne eigenen Sensor: wie bei den Momentanwerten aus PV + Netz − Akku
+  if (!series.house && (series.pv || series.grid)) {
+    const at = (k) => new Map(series[k] || []);
+    const pv = at('pv'), grid = at('grid'), bat = at('battery');
+    const ts = [...new Set([...pv.keys(), ...grid.keys()])].sort((a, b) => a - b);
+    series.house = ts.map((t) => [t, Math.max(0, (pv.get(t) || 0) + (grid.get(t) || 0) - (bat.get(t) || 0))]);
+  }
   return { series, step };
 }
 

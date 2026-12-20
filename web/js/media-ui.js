@@ -106,20 +106,24 @@ export const MEDIA_TILES = {
         } else await callService(d, 'set_value', { entity_id: t.entity_id, value: v });
         toast(`Wecker auf ${v} gestellt`);
       };
-      const next = ph && !['unavailable', 'unknown', ''].includes(ph.state) ? new Date(ph.state) : null;
+      const nextD = ph && !['unavailable', 'unknown', ''].includes(ph.state) ? new Date(ph.state) : null;
+      const next = nextD && !Number.isNaN(nextD.getTime()) ? nextD : null;
+      const nextText = next?.toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
       const until = hhmm && on ? (() => {
         const [H, M] = hhmm.split(':').map(Number);
         const d = new Date(); d.setHours(H, M, 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1);
         const m = Math.round((d - Date.now()) / 60000);
         return `in ${Math.floor(m / 60)} h ${m % 60} min`;
       })() : '';
+      // Nur der Handy-Wecker bekannt: dessen Zeit groß zeigen
+      if (!t && next) return el.append(head('alarm', tile.title || 'Wecker', 'Handy-Wecker'), h('div', { class: 'alarm-row' }, h('span', { class: 'alarm-time', style: { width: 'auto' } }, next.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })), h('span', { class: 'alarm-phone' }, icon('cellphone'), next.toLocaleDateString('de-DE', { weekday: 'long' }))));
       el.append(head('alarm', tile.title || 'Wecker', !t ? 'Bearbeiten → Weckzeit wählen' : on ? until || 'an' : 'aus',
         sw ? h('button', { class: 'toggle' + (on ? ' on' : ''), title: on ? 'Wecker aus' : 'Wecker an', onclick: stop(() => callService(sw.entity_id.split('.')[0], 'toggle', { entity_id: sw.entity_id })) }) : null),
         t ? h('div', { class: 'alarm-row' },
           h('input', { type: 'time', class: 'alarm-time', value: hhmm, onclick: (e) => { e.stopPropagation(); try { e.target.showPicker(); } catch {} }, onchange: (e) => e.target.value && set(e.target.value) }),
           radio ? h('button', { class: 'btn sm', title: 'Radio jetzt an/aus', onclick: stop(() => callService('media_player', 'media_play_pause', { entity_id: radio.entity_id })) }, icon(radio.state === 'playing' ? 'pause' : 'radio')) : null,
-          next && tile.h < 2 ? h('span', { class: 'alarm-phone', title: 'Nächster Handy-Wecker' }, icon('cellphone'), next.toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })) : null) : null,
-        next && tile.h >= 2 ? h('div', { class: 'tile-sub', style: { marginTop: '6px' } }, icon('cellphone'), ` Handy-Wecker: ${next.toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`) : null);
+          next && tile.h < 2 ? h('span', { class: 'alarm-phone', title: 'Nächster Handy-Wecker' }, icon('cellphone'), nextText) : null) : null,
+        next && tile.h >= 2 ? h('div', { class: 'tile-sub', style: { marginTop: '6px' } }, icon('cellphone'), ` Handy-Wecker: ${nextText}`) : null);
     },
   },
 

@@ -71,7 +71,7 @@ const DEFAULT_CONFIG = {
     pollenRegion: '',
     pvKwp: 0,
     pvRatio: 0.85,
-    energy: {}, autoSetupDone: false,
+    energy: {}, energyAuto: false, autoSetupDone: false,
     energyPrice: 0,
     feedinPrice: 0,
   },

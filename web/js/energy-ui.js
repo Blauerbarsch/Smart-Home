@@ -11,12 +11,12 @@ export function renderEnergy(view, actions) {
   const root = h('div', { class: 'energy' });
   view.append(root);
   actions.prepend(h('button', { class: 'btn icon', title: 'Sensoren wählen', onclick: () => setup().then(load) }, icon('tune-variant')));
-  let timer, hist = null, fc = null;
+  let timer, hist = null, fc = null, flowEl = null, slots = null, drawnHist = 0;
 
   async function load() {
     let d;
     try { d = await api('/energy'); } catch (e) { return root.replaceChildren(h('div', { class: 'empty' }, e.message)); }
-    if (!d.configured) return drawSetup(d);
+    if (!d.configured) { slots = null; return drawSetup(d); }
     if (!hist || Date.now() - hist.t > 5 * 60e3) {
       hist = { t: Date.now(), ...(await api('/energy/history?hours=24').catch(() => ({ series: {} }))) };
       fc = await api('/energy/forecast').catch(() => null);
@@ -34,8 +34,8 @@ export function renderEnergy(view, actions) {
         Object.entries(found).map(([k, id]) => h('div', { class: 'list-item' }, h('span', { class: 'grow' }, d.keys[k]), h('span', { class: 'val' }, friendly(ent(id), id)))),
         h('button', { class: 'btn primary', style: { marginTop: '10px' }, onclick: async () => {
           const r = await api('/settings', { method: 'PUT', body: { energy: found } }).catch((e) => toast(e.message, true));
-          if (r) S.settings.energy = found;
-          load();
+          if (r) Object.assign(S.settings, { energy: found });
+          slots = null; load();
         } }, icon('check'), 'Übernehmen')) : null,
       h('p', { class: 'note-text' }, 'Wähle die Sensoren aus Home Assistant: mindestens PV-Leistung oder Netz-Leistung. Hausverbrauch wird berechnet, wenn er fehlt. Mit den Tageszählern (kWh) gibt es Autarkie, Eigenverbrauch und Kosten.'),
       h('button', { class: 'btn primary', onclick: () => setup().then(load) }, icon('tune-variant'), 'Sensoren wählen'),
@@ -49,24 +49,39 @@ export function renderEnergy(view, actions) {
     const P = { pv: [50, 27], grid: [14, 66], house: [50, 66], bat: [86, 66] }; // Mittelpunkt der Ringe in Prozent der Fläche
     const line = (a, b, watts, cls) => {
       const on = Math.abs(watts) > 15;
-      const dur = on ? Math.max(0.5, 3.6 - Math.log10(Math.abs(watts) + 1)) : 0;
+      const dur = on ? Math.round(Math.max(0.5, 3.6 - Math.log10(Math.abs(watts) + 1)) * 4) / 4 : 0; // in Viertelschritten, damit kleine Schwankungen die Animation nicht ruckeln lassen
       const [s0, s1] = watts >= 0 ? [P[a], P[b]] : [P[b], P[a]];
-      return `<path class="flow ${cls} ${on ? 'on' : ''}" d="M${s0[0] * 5.2},${s0[1] * 3.8} L${s1[0] * 5.2},${s1[1] * 3.8}" style="animation-duration:${dur}s"/>`;
+      return { cls: `flow ${cls}${on ? ' on' : ''}`, d: `M${s0[0] * 5.2},${s0[1] * 3.8} L${s1[0] * 5.2},${s1[1] * 3.8}`, dur: `${dur}s` };
     };
     const toHouse = Math.max(0, pv - Math.max(0, -grid) - Math.max(0, bat));
-    const svg = `<svg viewBox="0 0 520 380" preserveAspectRatio="none">
-      ${line('pv', 'house', toHouse, 'pv')}
-      ${line('pv', 'grid', Math.max(0, -grid), 'export')}
-      ${line('grid', 'house', Math.max(0, grid), 'grid')}
-      ${hasBat ? line('house', 'bat', bat, 'bat') : ''}
-    </svg>`;
-    const node = (key, ic, label, value, cls, sub) => h('div', { class: 'fnode ' + cls + (key === 'pv' ? ' top' : ''), style: { left: P[key][0] + '%', top: P[key][1] + '%' } },
+    const lines = [line('pv', 'house', toHouse, 'pv'), line('pv', 'grid', Math.max(0, -grid), 'export'), line('grid', 'house', Math.max(0, grid), 'grid'), ...(hasBat ? [line('house', 'bat', bat, 'bat')] : [])];
+    const svg = `<svg viewBox="0 0 520 380" preserveAspectRatio="none">${lines.map((l) => `<path class="${l.cls}" d="${l.d}" style="animation-duration:${l.dur}"/>`).join('')}</svg>`;
+    const node = (key, ic, label, value, cls, sub) => h('div', { class: 'fnode ' + cls + (key === 'pv' ? ' top' : ''), 'data-key': key, style: { left: P[key][0] + '%', top: P[key][1] + '%' } },
       ...(() => { const r = [h('div', { class: 'ring' }, icon(ic), h('b', {}, value)), h('div', { class: 'lbl' }, label), sub ? h('div', { class: 'tile-sub' }, sub) : null]; return key === 'pv' ? [r[0], r[2], r[1]] : r; })());
-    return h('div', { class: 'card flow-card' }, h('div', { class: 'flow-box', html: svg },
+    // Alle 10 s kommen neue Werte: gleiche Bauform → nur Zahlen und Linien nachführen, damit die Animation nicht neu startet
+    const shape = `${hasBat}|${grid >= 0}|${bat >= 0}`;
+    if (flowEl?.isConnected && flowEl.dataset.shape === shape) {
+      flowEl.querySelectorAll('svg path').forEach((p, i) => {
+        const l = lines[i]; if (!l) return;
+        if (p.getAttribute('class') !== l.cls) p.setAttribute('class', l.cls);
+        if (p.getAttribute('d') !== l.d) p.setAttribute('d', l.d);
+        if (p.style.animationDuration !== l.dur) p.style.animationDuration = l.dur;
+      });
+      const vals = { pv: W(pv), grid: W(Math.abs(grid)), house: W(house), bat: W(Math.abs(bat)) };
+      const subs = { pv: d.today.pv != null ? `heute ${kWh(d.today.pv)}` : '', grid: d.today.import != null ? `↓ ${kWh(d.today.import)}  ↑ ${kWh(d.today.export)}` : '', bat: d.soc != null ? `${Math.round(d.soc)} %` : '' };
+      for (const n of flowEl.querySelectorAll('.fnode')) {
+        const k = n.dataset.key;
+        n.querySelector('.ring b').textContent = vals[k];
+        const s = n.querySelector('.tile-sub'); if (s && k in subs) s.textContent = subs[k];
+      }
+      return flowEl;
+    }
+    flowEl = h('div', { class: 'card flow-card', 'data-shape': shape }, h('div', { class: 'flow-box', html: svg },
       node('pv', 'solar-power', 'Photovoltaik', W(pv), 'pv', d.today.pv != null ? `heute ${kWh(d.today.pv)}` : ''),
       node('grid', 'transmission-tower', grid >= 0 ? 'Netzbezug' : 'Einspeisung', W(Math.abs(grid)), grid >= 0 ? 'grid' : 'export', d.today.import != null ? `↓ ${kWh(d.today.import)}  ↑ ${kWh(d.today.export)}` : ''),
       node('house', 'home-lightning-bolt-outline', 'Haus', W(house), 'house', d.houseComputed ? 'berechnet' : ''),
       hasBat ? node('bat', bat >= 0 ? 'battery-charging' : 'battery-arrow-down', bat >= 0 ? 'Akku lädt' : 'Akku entlädt', W(Math.abs(bat)), 'bat', d.soc != null ? `${Math.round(d.soc)} %` : '') : null));
+    return flowEl;
   }
 
   // ----- Tagesverlauf (Leistung) -----
@@ -120,7 +135,7 @@ export function renderEnergy(view, actions) {
     const toW = (st) => { const v = Number(st.state); return /kW$/.test(st.attributes.unit_of_measurement || '') ? v * 1000 : v; };
     const list = [...S.states.values()].filter((st) => st.entity_id.startsWith('sensor.') && !skip.has(st.entity_id)
       && (st.attributes.device_class === 'power' || /^k?W$/.test(st.attributes.unit_of_measurement || '')) && Number.isFinite(Number(st.state))
-      && !/pv|solar|photovolt|wechselrichter|inverter|netz|grid|bezug|einspeis|akku|batter|gesamt|total|haus/i.test(st.entity_id + (st.attributes.friendly_name || '')))
+      && !/(^|[^a-z])(pv|bkw|netz|grid|haus|house)([^a-z]|$)|solar|photovolt|wechselrichter|inverter|netzbezug|netz_?leistung|hausverbrauch|einspeis|akku|batter|gesamt|total/i.test(st.entity_id.replace(/_/g, ' ') + ' ' + (st.attributes.friendly_name || '')))
       .map((st) => ({ st, w: toW(st) })).filter((x) => x.w >= 1).sort((a, b) => b.w - a.w);
     if (!list.length) return h('div', { class: 'card' }, h('h3', {}, icon('power-plug-outline'), 'Verbraucher'),
       h('div', { class: 'tile-sub', style: { whiteSpace: 'normal' } }, 'Keine Leistungsmessung einzelner Geräte gefunden. Messsteckdosen (Shelly Plug, Tasmota …) erscheinen hier automatisch.'));
@@ -142,8 +157,28 @@ export function renderEnergy(view, actions) {
       })));
   }
 
+  // Sensoren wurden geraten (Automatische Einrichtung) – einmal bestätigen lassen
+  function autoHint() {
+    if (!S.settings.energyAuto) return null;
+    const done = () => { S.settings.energyAuto = false; api('/settings', { method: 'PUT', body: { energyAuto: false } }).catch(() => {}); slots = null; load(); };
+    return h('div', { class: 'card', style: { display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' } }, icon('auto-fix'),
+      h('span', { class: 'grow', style: { flex: '1 1 260px' } }, 'Die Sensoren wurden automatisch erkannt. Stimmen die Werte? Vor allem das Vorzeichen bei Netz und Akku kann je nach Zähler andersherum sein.'),
+      h('button', { class: 'btn sm', onclick: () => setup().then(done) }, icon('tune-variant'), 'Prüfen'),
+      h('button', { class: 'btn sm primary', onclick: done }, icon('check'), 'Passt'));
+  }
+
   function draw(d) {
-    root.replaceChildren(stats(d), h('div', { class: 'server-cols' }, h('div', {}, flow(d), chart()), h('div', {}, consumers(d), forecastCard(), sensors(d))));
+    const put = (slot, node) => slot.replaceChildren(node);
+    if (!slots?.stats.isConnected) {
+      slots = Object.fromEntries(['hint', 'stats', 'flow', 'chart', 'cons', 'fc', 'sens'].map((k) => [k, h('div', { class: 'slot' })]));
+      root.replaceChildren(slots.hint, slots.stats, h('div', { class: 'server-cols' }, h('div', {}, slots.flow, slots.chart), h('div', {}, slots.cons, slots.fc, slots.sens)));
+      put(slots.hint, autoHint()); drawnHist = 0;
+    }
+    put(slots.stats, stats(d));
+    const f = flow(d); if (f.parentNode !== slots.flow) put(slots.flow, f);
+    put(slots.cons, consumers(d));
+    put(slots.sens, sensors(d));
+    if (drawnHist !== hist?.t) { drawnHist = hist?.t; put(slots.chart, chart()); put(slots.fc, forecastCard()); }
   }
 
   async function setup() {
@@ -162,8 +197,8 @@ export function renderEnergy(view, actions) {
         h('div', { class: 'row', style: { marginTop: '12px' } }, field('Strompreis (ct/kWh)', price), field('Einspeisevergütung (ct/kWh)', feed))), {
         actions: (close) => [h('button', { class: 'btn primary', onclick: async () => {
           const r = await api('/settings', { method: 'PUT', body: { energy: cfg, energyPrice: Number(price.value) || 0, feedinPrice: Number(feed.value) || 0 } }).catch((e) => toast(e.message, true));
-          if (r?.settings) S.settings = r.settings;
-          hist = null;
+          if (r?.settings) Object.assign(S.settings, r.settings);
+          hist = null; slots = null;
           close();
         } }, icon('content-save'), 'Speichern')],
         wide: true, onClose: resolve,

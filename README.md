@@ -62,6 +62,15 @@ Docker-Container auf Unraid.
   auch die Hütte; dazu Alarm-Regeln wie „Frost an der Hütte unter 0 °C“.
 - **Kalender & Müllabfuhr**: ICS-Kalender (Abfallkalender der Gemeinde, Google, Nextcloud)
   als Kachel, Tonnen farbig, Erinnerung am Vorabend. Kopf weiß auch, welche Tonne morgen dran ist.
+- **Neu in v0.6.1** (Durchsicht)
+  - Energie-Seite aktualisiert Werte an Ort und Stelle (die Fluss-Animation läuft durch), der
+    Verlauf zeigt auch den berechneten Hausverbrauch, automatisch erkannte Sensoren werden einmal
+    zum Gegenprüfen vorgelegt.
+  - Verteilerplaner: Suche verliert beim Tippen nicht mehr den Fokus, Geräte lassen sich über
+    Reihen hinweg verschieben, schmale Geräte sind hochkant beschriftet, Warnpunkte sitzen exakt.
+  - „Automatisch einrichten“ lässt sich rückgängig machen; Sensor-Erkennung trifft genauer.
+  - Begrüßung zeigt volle Platten und Wetterwarnungen richtig an; Wecker-Kachel funktioniert auch
+    nur mit dem Handy-Wecker.
 - **Neu in v0.6**
   - **Automatische Einrichtung**: Beim ersten Start baut sich die Übersicht selbst aus deinen
     Home-Assistant-Geräten, Unraid, Mesh und Kopf auf (Begrüßung, Wetter, Musik, Wecker, Energie,

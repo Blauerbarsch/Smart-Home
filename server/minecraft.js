@@ -111,13 +111,15 @@ export function startWatch() {
       const name = t.title || 'Minecraft';
       if (prev) {
         if (prev.online !== r.online) chronik.add({ source: 'server', kind: 'minecraft', title: `${name}: ${r.online ? 'online' : 'offline'}`, detail: r.error || r.version || '', ref: key, icon: 'minecraft' });
-        if (r.online && prev.online) {
+        // Große Server schicken nur eine zufällige Auswahl an Namen – dann wären Kommen/Gehen geraten
+        const full = (x) => x.names.length >= x.count;
+        if (r.online && prev.online && full(prev) && full({ names: r.players.names, count: r.players.online })) {
           const before = new Set(prev.names), now = new Set(r.players.names);
           for (const n of now) if (!before.has(n)) chronik.add({ source: 'server', kind: 'minecraft', title: `${n} ist auf ${name}`, ref: key, icon: 'account-plus' });
           for (const n of before) if (!now.has(n)) chronik.add({ source: 'server', kind: 'minecraft', title: `${n} hat ${name} verlassen`, ref: key, icon: 'account-minus' });
         }
       }
-      seen.set(key, { online: r.online, names: r.online ? r.players.names : [] });
+      seen.set(key, { online: r.online, names: r.online ? r.players.names : [], count: r.online ? r.players.online : 0 });
     }
   };
   setTimeout(() => tick().catch(() => {}), 15000).unref();

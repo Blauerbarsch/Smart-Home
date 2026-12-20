@@ -63,11 +63,10 @@ export function check(p = get()) {
     for (const m of row.modules) {
       if (m.kind === 'fi') rcd = m;
       if (m.kind === 'hs') rcd = null;
-      if (m.kind === 'fi_ls') continue;
-      if (['ls'].includes(m.kind) && m.sockets && !rcd) out.push({ level: 'bad', text: `${m.label || 'LS'} (${m.circuit || 'Stromkreis'}): Steckdosenkreis ohne vorgeschalteten FI/RCD.` });
+      if (['ls', 'ls3'].includes(m.kind) && m.sockets && !rcd) out.push({ level: 'bad', id: m.id, text: `${m.label || 'LS'} (${m.circuit || 'Stromkreis'}): Steckdosenkreis ohne vorgeschalteten FI/RCD.` });
       const a = AMPS(m.rating), q = MM2(m.cable);
-      if (a && q && MAX_LS[q] && a > MAX_LS[q]) out.push({ level: 'warn', text: `${m.label || 'LS'}: ${m.rating} auf ${m.cable} – Querschnitt für den Nennstrom prüfen (Richtwert max. ${MAX_LS[q]} A).` });
-      if (m.kind === 'ls' && !m.circuit) out.push({ level: 'info', text: `${m.label || 'Ein LS'} in Reihe ${ri + 1} hat noch keine Beschreibung.` });
+      if (['ls', 'ls3', 'fi_ls'].includes(m.kind) && a && q && MAX_LS[q] && a > MAX_LS[q]) out.push({ level: 'warn', id: m.id, text: `${m.label || 'LS'}: ${m.rating} auf ${m.cable} – Querschnitt für den Nennstrom prüfen (Richtwert max. ${MAX_LS[q]} A).` });
+      if (['ls', 'ls3', 'fi_ls'].includes(m.kind) && !m.circuit) out.push({ level: 'info', id: m.id, text: `${m.label || 'Ein LS'} in Reihe ${ri + 1} hat noch keine Beschreibung.` });
     }
   }
   const fis = p.rows.flatMap((r) => r.modules).filter((m) => m.kind === 'fi');
@@ -78,7 +77,8 @@ export function check(p = get()) {
 /** Suche für die KI: „Welche Sicherung ist die Küche?“ */
 export function lookup(q) {
   const p = get();
-  const needle = String(q || '').toLowerCase();
+  // Alle Suchwörter müssen vorkommen; Füllwörter aus ganzen Fragen fallen weg
+  const words = String(q || '').toLowerCase().split(/[^a-z0-9äöüß]+/).filter((w) => w.length > 1 && !['die', 'der', 'das', 'welche', 'sicherung', 'ist', 'fuer', 'für', 'wo', 'vom', 'von', 'im', 'in'].includes(w));
   const hits = [];
   let rcd = null;
   for (const [ri, row] of p.rows.entries()) {
@@ -86,7 +86,7 @@ export function lookup(q) {
       if (m.kind === 'fi') rcd = m;
       if (m.kind === 'hs') rcd = null;
       const hay = [m.label, m.circuit, m.rooms, m.note].join(' ').toLowerCase();
-      if (!needle || hay.includes(needle)) hits.push({ reihe: ri + 1, bezeichnung: m.label, art: m.kind, nennwert: m.rating, stromkreis: m.circuit, raeume: m.rooms, leitung: m.cable, phase: m.phase, fi: m.kind === 'fi_ls' ? 'eingebaut' : rcd && rcd !== m ? rcd.label || rcd.rating : undefined });
+      if (words.every((w) => hay.includes(w))) hits.push({ reihe: ri + 1, bezeichnung: m.label, art: m.kind, nennwert: m.rating, stromkreis: m.circuit, raeume: m.rooms, leitung: m.cable, phase: m.phase, fi: m.kind === 'fi_ls' ? 'eingebaut' : rcd && rcd !== m ? rcd.label || rcd.rating : undefined });
     }
   }
   return { verteiler: p.name, ort: p.location, treffer: hits.slice(0, 30), hinweise: check(p).map((c) => c.text) };

@@ -7,6 +7,8 @@ const dom = (s) => s.entity_id.split('.')[0];
 const txt = (s) => `${s.entity_id} ${friendly(s)}`.toLowerCase();
 const dc = (s) => s.attributes.device_class;
 const unit = (s) => s.attributes.unit_of_measurement || '';
+// Kurze Kürzel (pv, bkw …) nur als ganzes Wort werten – sonst trifft „pv“ auch „pve“ oder „upvote“
+const word = (s, ...keys) => { const t = txt(s).split(/[^a-z0-9äöüß]+/); return keys.some((k) => t.includes(k)); };
 const PHONE = /sm_[a-z]\d|pixel|iphone|ipad|handy|phone|galaxy|oneplus|xiaomi|redmi/;
 
 /** Energie-Sensoren nach Namen und Geräteklasse raten. */
@@ -17,8 +19,8 @@ export function detectEnergy() {
   const pick = (list, re, not) => list.find((s) => re.test(txt(s)) && !(not && not.test(txt(s))))?.entity_id;
   const today = /heute|today|daily|tag/;
   const out = {
-    pv: pick(power, /pv|solar|photovolt|wechselrichter|inverter|balkonkraftwerk|bkw|hoymiles|opendtu|ahoy/, /prognos|forecast|heute|today/),
-    grid: pick(power, /netz|grid|bezug|zähler|zaehler|stromzähler|tibber|smart_?meter|power_?meter|hichi|tasmota_?sml|sml/, /einspeis|export|feed/),
+    pv: power.find((s) => (word(s, 'pv', 'bkw', 'ahoy') || /solar|photovolt|wechselrichter|inverter|balkonkraftwerk|hoymiles|opendtu/.test(txt(s))) && !/prognos|forecast|heute|today/.test(txt(s)))?.entity_id,
+    grid: power.find((s) => (word(s, 'netz', 'grid', 'sml') || /netzbezug|netz_?leistung|stromz(ä|ae)hler|hausanschluss|tibber|smart_?meter|power_?meter|hichi/.test(txt(s))) && !/einspeis|export|feed|netzteil|netzwerk/.test(txt(s)))?.entity_id,
     gridExport: pick(power, /einspeis|export|feed_?in/),
     battery: pick(power, /akku|batter|speicher|anker|zendure|ecoflow/, /ladestand|soc|level/),
     soc: st.find((s) => (dc(s) === 'battery' || /soc|ladestand|state_of_charge/.test(txt(s))) && /akku|batter|speicher|anker|zendure|ecoflow|soc/.test(txt(s)) && !PHONE.test(txt(s)) && !/mesh|node|sensor_?\d/.test(txt(s)) && unit(s) === '%')?.entity_id,
@@ -78,7 +80,7 @@ export function suggestTiles() {
   if (net) T.push(tile('entity', 1, 1, { entity: net.entity_id, title: 'Internet ↓' }));
   if (S.settings.kopfUrl) T.push(tile('kopf', 2, 2));
   T.push(tile('chronik', 2, 2));
-  if (S.settings.mqttUrl || S.mesh?.nodes?.size) T.push(tile('meshlist', 2, 2));
+  if (S.mesh?.configured || S.mesh?.nodes?.size) T.push(tile('meshlist', 2, 2));
   // Bestehende Spezial-Kacheln (Minecraft, Müll …) aus der alten Übersicht übernehmen
   return T;
 }
@@ -87,19 +89,22 @@ const DEFAULT_IDS = ['t-clock', 't-note', 't-kopf', 't-mesh'];
 export const isDefaultLayout = (tab) => tab.tiles.length <= 4 && tab.tiles.every((t) => DEFAULT_IDS.includes(t.id));
 
 /** Übersicht neu aufbauen. keep: eigene Spezial-Kacheln behalten. */
+/** Gibt die vorherigen Kacheln zurück (für „Rückgängig“). */
 export async function applyAuto(tab, { keep = true } = {}) {
   const tiles = suggestTiles();
   if (keep) {
     const special = tab.tiles.filter((t) => ['minecraft', 'calendar', 'iframe', 'app', 'json', 'printer', 'plc', 'project', 'site', 'github', 'esphome', 'service', 'resource', 'meshnode', 'note'].includes(t.type) && t.id !== 't-note');
     tiles.splice(tiles.findIndex((t) => t.type === 'chronik'), 0, ...special);
   }
+  const before = tab.tiles;
   tab.tiles = tiles;
   saveLayout();
   if (!Object.keys(S.settings.energy || {}).length) {
     const e = detectEnergy();
-    if (e.pv || e.grid) { S.settings.energy = e; api('/settings', { method: 'PUT', body: { energy: e } }).catch(() => {}); }
+    // Geraten, nicht gewusst: die Energie-Seite bittet einmal ums Gegenprüfen (energyAuto)
+    if (e.pv || e.grid) { S.settings.energy = e; S.settings.energyAuto = true; api('/settings', { method: 'PUT', body: { energy: e, energyAuto: true } }).catch(() => {}); }
   }
-  return tiles;
+  return before;
 }
 
 /** Beim ersten Start: Standard-Übersicht automatisch ersetzen, sobald Home Assistant Daten liefert. */

@@ -29,7 +29,7 @@ import * as calendar from './calendar.js';
 const PORT = Number(process.env.PORT || 8080);
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
 const PASSWORD = process.env.APP_PASSWORD || '';
-const VERSION = '0.6.0';
+const VERSION = '0.6.1';
 
 // ---------- Anmeldung (optional über APP_PASSWORD) ----------
 const sessions = new Set(store.readJson('sessions.json', []));
@@ -209,7 +209,7 @@ route('GET', '/api/ha/picture/:entity', async (req, res, p) => {
   const st = ha.states.get(p.entity);
   const pic = st?.attributes?.entity_picture;
   if (!pic) return json(res, 404, { error: 'Kein Bild' });
-  if (/^https:\/\//.test(pic)) return pipeFetch(res, await fetch(pic, { signal: AbortSignal.timeout(10000) }));
+  if (/^https?:\/\//.test(pic)) return pipeFetch(res, await fetch(pic, { signal: AbortSignal.timeout(10000) }));
   await pipeFetch(res, await ha.rest(pic));
 });
 // Befehlspalette: einfache Schaltbefehle prüfen (dry) oder ausführen

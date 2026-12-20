@@ -4,6 +4,8 @@ import { applyAuto, autoSetupOnce } from './autolayout.js';
 import { renderTile, tileDeps } from './tiles.js';
 import { addTileDialog, editTile } from './editor.js';
 
+const undo = new WeakMap(); // Reiter → Kacheln vor „Automatisch einrichten“
+
 export function renderGrid(tab, view) {
   const grid = h('div', { class: 'grid' + (S.editing ? ' editing' : '') });
   view.append(grid);
@@ -46,10 +48,11 @@ export function renderGrid(tab, view) {
       grid.prepend(h('div', { class: 'edit-tools' },
         h('button', { class: 'btn sm', onclick: () => {
           const close = modal('Automatisch einrichten', h('p', { class: 'tile-sub', style: { whiteSpace: 'normal', fontSize: '14px' } },
-            'Baut diesen Reiter aus deinen Home-Assistant-Geräten, Unraid, Mesh und Kopf neu auf – Begrüßung, Wetter, Musik, Wecker, Energie, Geräte … Eigene Spezial-Kacheln (Minecraft, Müll, Projekte, Apps …) bleiben erhalten.'),
-          { actions: (c) => [h('button', { class: 'btn', onclick: c }, 'Abbrechen'), h('button', { class: 'btn primary', onclick: async () => { c(); await applyAuto(tab); draw(); } }, icon('auto-fix'), 'Neu aufbauen')] });
+            'Baut diesen Reiter aus deinen Home-Assistant-Geräten, Unraid, Mesh und Kopf neu auf – Begrüßung, Wetter, Musik, Wecker, Energie, Geräte … Eigene Spezial-Kacheln (Minecraft, Müll, Projekte, Apps …) bleiben erhalten. Die alte Anordnung holst du bis zum Neuladen der Seite mit „Rückgängig“ zurück.'),
+          { actions: (c) => [h('button', { class: 'btn', onclick: c }, 'Abbrechen'), h('button', { class: 'btn primary', onclick: async () => { c(); undo.set(tab, await applyAuto(tab)); draw(); } }, icon('auto-fix'), 'Neu aufbauen')] });
           return close;
-        } }, icon('auto-fix'), 'Automatisch einrichten')));
+        } }, icon('auto-fix'), 'Automatisch einrichten'),
+        undo.has(tab) ? h('button', { class: 'btn sm', title: 'Kacheln von vor dem automatischen Einrichten zurückholen', onclick: () => { tab.tiles = undo.get(tab); undo.delete(tab); saveLayout(); draw(); } }, icon('undo'), 'Rückgängig') : null));
       grid.append(h('button', { class: 'add-tile', title: 'Kachel hinzufügen', onclick: async () => {
         const tile = await addTileDialog();
         if (!tile) return;

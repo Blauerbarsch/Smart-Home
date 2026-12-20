@@ -39,16 +39,16 @@ export function renderPanel(view, actions) {
     return h('div', { class: 'card' },
       h('h3', {}, icon('fuse'), h('input', { class: 'title-input', value: P.name, oninput: (e) => { P.name = e.target.value; save(); } }),
         h('span', { class: 'spacer' }),
-        h('input', { class: 'input', placeholder: 'Suchen: Raum, Stromkreis …', value: search, style: { maxWidth: '220px' }, oninput: (e) => { search = e.target.value.toLowerCase(); drawBoard(); } })),
+        h('input', { class: 'input', placeholder: 'Suchen: Raum, Stromkreis …', value: search, style: { maxWidth: '220px' }, oninput: (e) => { search = e.target.value.toLowerCase().trim(); for (const el of boardEl.querySelectorAll('.mod')) el.style.opacity = search && !el.dataset.hay.includes(search) ? 0.25 : 1; } })),
       h('div', { class: 'dist', style: { '--cols': P.rowWidth } }, P.rows.map((row, ri) => {
         const used = row.modules.reduce((a, m) => a + m.width, 0);
-        return h('div', { class: 'dist-row' },
+        return h('div', { class: 'dist-row' + (row.modules.some((m) => m.width === 1 && (m.circuit || m.rooms)) ? ' has-narrow' : '') },
           row.modules.map((m) => {
             const hay = [m.label, m.circuit, m.rooms, m.note].join(' ').toLowerCase();
             const dim = search && !hay.includes(search);
-            const warn = (P.checks || []).some((c) => c.level !== 'info' && m.label && c.text.includes(m.label));
+            const warn = (P.checks || []).some((c) => c.level !== 'info' && c.id === m.id);
             const live = m.entity ? ent(m.entity) : null;
-            return h('div', { class: `mod ${m.kind}${sel === m.id ? ' sel' : ''}`, style: { '--te': m.width, opacity: dim ? 0.25 : 1 }, title: [m.circuit, m.rooms].filter(Boolean).join(' – '),
+            return h('div', { class: `mod ${m.kind}${sel === m.id ? ' sel' : ''}${m.width === 1 ? ' narrow' : ''}`, 'data-hay': hay, style: { '--te': m.width, opacity: dim ? 0.25 : 1 }, title: [m.circuit, m.rooms].filter(Boolean).join(' – '),
               onclick: () => { sel = m.id; draw(); } },
             m.kind === 'terminal' || m.kind === 'empty' ? null : h('div', { class: 'lever' }),
             h('div', { class: 'lab' }, m.kind === 'empty' ? '' : m.label || KINDS[m.kind]?.name.split(' ')[0] || ''),
@@ -62,7 +62,12 @@ export function renderPanel(view, actions) {
       })),
       h('div', { class: 'panel-tools' },
         h('button', { class: 'btn sm', onclick: () => { P.rows.push({ id: rid(), modules: [] }); save(); draw(); } }, icon('plus'), 'Reihe'),
-        P.rows.length > 1 ? h('button', { class: 'btn sm', onclick: () => { if (P.rows.at(-1).modules.length && !confirm('Letzte Reihe mit allen Geräten entfernen?')) return; P.rows.pop(); save(); draw(); } }, icon('minus'), 'Reihe') : null,
+        P.rows.length > 1 ? h('button', { class: 'btn sm', onclick: () => {
+          const drop = () => { P.rows.pop(); sel = null; save(); draw(); };
+          if (!P.rows.at(-1).modules.length) return drop();
+          modal('Letzte Reihe entfernen?', h('p', { class: 'note-text' }, `Reihe ${P.rows.length} enthält ${P.rows.at(-1).modules.length} Geräte – sie werden mit entfernt.`),
+            { actions: (c) => [h('button', { class: 'btn', onclick: c }, 'Abbrechen'), h('button', { class: 'btn danger', onclick: () => { c(); drop(); } }, icon('delete-outline'), 'Entfernen')] });
+        } }, icon('minus'), 'Reihe') : null,
         h('label', { class: 'tile-sub', style: { display: 'flex', alignItems: 'center', gap: '6px' } }, 'Breite',
           h('select', { class: 'input', style: { width: 'auto', padding: '4px 8px' }, onchange: (e) => { P.rowWidth = Number(e.target.value); save(); draw(); } },
             [12, 14, 18, 24].map((n) => h('option', { value: n, selected: P.rowWidth === n }, `${n} TE`)))),
@@ -76,6 +81,19 @@ export function renderPanel(view, actions) {
       row.modules.push(m); sel = m.id; close(); save(); draw();
     } }, h('div', { class: 'res-top' }, h('div', { class: 'res-icon' }, icon(v.icon)), h('div', {}, h('div', { class: 'tile-name' }, v.name), h('div', { class: 'tile-sub' }, `${v.te} TE${v.rating ? ' · ' + v.rating : ''}`))))));
     const close = modalSimple('Gerät hinzufügen', box);
+  }
+
+  // Links/rechts tauschen; am Reihenende wandert das Gerät in die Nachbarreihe
+  function move(row, i, dir) {
+    const j = i + dir, ri = P.rows.indexOf(row);
+    if (j >= 0 && j < row.modules.length) [row.modules[j], row.modules[i]] = [row.modules[i], row.modules[j]];
+    else {
+      const other = P.rows[ri + dir];
+      if (!other) return;
+      const [m] = row.modules.splice(i, 1);
+      dir > 0 ? other.modules.unshift(m) : other.modules.push(m);
+    }
+    save(); draw();
   }
 
   function autoLabel() {
@@ -95,13 +113,13 @@ export function renderPanel(view, actions) {
     }
     const m = row.modules[i];
     const set = (k, v) => { m[k] = v; save(); drawBoard(); };
-    const inp = (k, ph, type = 'text') => h('input', { class: 'input', type, value: m[k] ?? '', placeholder: ph, oninput: (e) => set(k, type === 'number' ? Number(e.target.value) : e.target.value) });
+    const inp = (k, ph, type = 'text') => h('input', { class: 'input', type, value: m[k] ?? '', placeholder: ph, oninput: (e) => set(k, type === 'number' ? Math.min(8, Math.max(1, Math.round(Number(e.target.value)) || 1)) : e.target.value) });
     const rcd = rcdFor(row, m);
     const lbl = h('span', {}, m.entity ? friendly(ent(m.entity), m.entity) : 'kein Sensor');
     return h('div', { class: 'card' },
       h('h3', {}, icon(KINDS[m.kind]?.icon || 'fuse'), m.label || KINDS[m.kind]?.name || 'Gerät', h('span', { class: 'spacer' }),
-        h('button', { class: 'btn icon sm', title: 'Nach links', onclick: () => { if (i > 0) { [row.modules[i - 1], row.modules[i]] = [row.modules[i], row.modules[i - 1]]; save(); draw(); } } }, icon('chevron-left')),
-        h('button', { class: 'btn icon sm', title: 'Nach rechts', onclick: () => { if (i < row.modules.length - 1) { [row.modules[i + 1], row.modules[i]] = [row.modules[i], row.modules[i + 1]]; save(); draw(); } } }, icon('chevron-right')),
+        h('button', { class: 'btn icon sm', title: 'Nach links', onclick: () => move(row, i, -1) }, icon('chevron-left')),
+        h('button', { class: 'btn icon sm', title: 'Nach rechts', onclick: () => move(row, i, 1) }, icon('chevron-right')),
         h('button', { class: 'btn icon sm danger', title: 'Entfernen', onclick: () => { row.modules.splice(i, 1); sel = null; save(); draw(); } }, icon('delete-outline'))),
       h('div', { class: 'row' }, fieldS('Bezeichnung', inp('label', 'F1')), fieldS('Art', h('select', { class: 'input', onchange: (e) => { set('kind', e.target.value); draw(); } },
         Object.entries(KINDS).map(([k, v]) => h('option', { value: k, selected: m.kind === k }, v.name))))),
@@ -146,6 +164,7 @@ export function renderPanel(view, actions) {
   }
 
   api('/panel').then((p) => { P = p; draw(); }).catch((e) => root.replaceChildren(h('div', { class: 'empty' }, e.message)));
-  const iv = setInterval(() => { if (P && P.rows.some((r) => r.modules.some((m) => m.entity))) drawBoard(); }, 10000);
+  // Live-Messwerte nachführen – aber nicht, während im Verteiler gerade getippt wird
+  const iv = setInterval(() => { if (P && boardEl && !boardEl.contains(document.activeElement) && P.rows.some((r) => r.modules.some((m) => m.entity))) drawBoard(); }, 10000);
   return () => clearInterval(iv);
 }

@@ -1,6 +1,7 @@
 // Energie-Seite: Energiefluss (PV → Haus/Netz/Akku), Tageswerte, Verlauf, PV-Prognose.
 import { S, h, icon, api, toast, ent, friendly, modal, field } from './core.js';
 import { pickEntity } from './editor.js';
+import { detectEnergy } from './autolayout.js';
 
 const W = (v) => (v == null ? '–' : Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} kW` : `${Math.round(v)} W`);
 const kWh = (v) => (v == null ? '–' : `${v.toLocaleString('de-DE', { maximumFractionDigits: 1 })} kWh`);
@@ -24,8 +25,18 @@ export function renderEnergy(view, actions) {
   }
 
   function drawSetup(d) {
+    const found = detectEnergy();
+    const n = Object.keys(found).length;
     root.replaceChildren(h('div', { class: 'card', style: { maxWidth: '720px' } },
       h('h3', {}, icon('home-lightning-bolt-outline'), 'Energie einrichten'),
+      n ? h('div', { class: 'list', style: { margin: '6px 0 14px' } },
+        h('div', { class: 'tile-sub', style: { whiteSpace: 'normal', marginBottom: '6px' } }, `${n} passende Sensoren gefunden:`),
+        Object.entries(found).map(([k, id]) => h('div', { class: 'list-item' }, h('span', { class: 'grow' }, d.keys[k]), h('span', { class: 'val' }, friendly(ent(id), id)))),
+        h('button', { class: 'btn primary', style: { marginTop: '10px' }, onclick: async () => {
+          const r = await api('/settings', { method: 'PUT', body: { energy: found } }).catch((e) => toast(e.message, true));
+          if (r) S.settings.energy = found;
+          load();
+        } }, icon('check'), 'Übernehmen')) : null,
       h('p', { class: 'note-text' }, 'Wähle die Sensoren aus Home Assistant: mindestens PV-Leistung oder Netz-Leistung. Hausverbrauch wird berechnet, wenn er fehlt. Mit den Tageszählern (kWh) gibt es Autarkie, Eigenverbrauch und Kosten.'),
       h('button', { class: 'btn primary', onclick: () => setup().then(load) }, icon('tune-variant'), 'Sensoren wählen'),
       Number(S.settings.pvKwp) > 0 ? null : h('p', { class: 'tile-sub', style: { marginTop: '12px', whiteSpace: 'normal' } }, 'Tipp: Unter Einstellungen → Wetter die Größe der PV-Anlage (kWp) eintragen – dann gibt es auch eine Ertragsprognose vom DWD.')));
@@ -103,6 +114,26 @@ export function renderEnergy(view, actions) {
       best.length ? h('div', { class: 'tile-sub', style: { marginTop: '8px', whiteSpace: 'normal' } }, icon('washing-machine'), ` Beste Zeit für Waschmaschine & Co.: ${best.map((x) => new Date(x.ts).getHours() + ' Uhr').join(', ')}`) : null);
   }
 
+  // Wer zieht gerade Strom? Alle Leistungssensoren außer den Bilanz-Sensoren, sortiert.
+  function consumers(d) {
+    const skip = new Set(Object.values(d.entities || {}));
+    const toW = (st) => { const v = Number(st.state); return /kW$/.test(st.attributes.unit_of_measurement || '') ? v * 1000 : v; };
+    const list = [...S.states.values()].filter((st) => st.entity_id.startsWith('sensor.') && !skip.has(st.entity_id)
+      && (st.attributes.device_class === 'power' || /^k?W$/.test(st.attributes.unit_of_measurement || '')) && Number.isFinite(Number(st.state))
+      && !/pv|solar|photovolt|wechselrichter|inverter|netz|grid|bezug|einspeis|akku|batter|gesamt|total|haus/i.test(st.entity_id + (st.attributes.friendly_name || '')))
+      .map((st) => ({ st, w: toW(st) })).filter((x) => x.w >= 1).sort((a, b) => b.w - a.w);
+    if (!list.length) return h('div', { class: 'card' }, h('h3', {}, icon('power-plug-outline'), 'Verbraucher'),
+      h('div', { class: 'tile-sub', style: { whiteSpace: 'normal' } }, 'Keine Leistungsmessung einzelner Geräte gefunden. Messsteckdosen (Shelly Plug, Tasmota …) erscheinen hier automatisch.'));
+    const house = Math.max(d.house || 0, list.reduce((a, x) => a + x.w, 0));
+    const known = list.reduce((a, x) => a + x.w, 0);
+    const ic = (st) => st.attributes.icon?.replace('mdi:', '') || (/kühl|kuehl|fridge|gefrier/i.test(st.entity_id) ? 'fridge-outline' : /wasch/i.test(st.entity_id) ? 'washing-machine' : /trock/i.test(st.entity_id) ? 'tumble-dryer' : /server|nas|pc|rechner/i.test(st.entity_id) ? 'server' : /tv|fernseh/i.test(st.entity_id) ? 'television' : /spül|dish/i.test(st.entity_id) ? 'dishwasher' : 'power-plug-outline');
+    return h('div', { class: 'card' }, h('h3', {}, icon('power-plug-outline'), 'Verbraucher jetzt', h('span', { class: 'spacer' }), h('span', { class: 'tile-sub' }, `${W(known)} von ${W(house)} zugeordnet`)),
+      list.slice(0, 10).map(({ st, w }) => h('div', { class: 'cons-row', title: st.entity_id }, icon(ic(st)), h('span', { class: 'nm' }, friendly(st)), h('span', { class: 'w' }, W(w)),
+        h('div', { class: 'bar' }, h('i', { style: { width: Math.max(2, (w / house) * 100) + '%' } })))),
+      d.house && d.house - known > 20 ? h('div', { class: 'cons-row' }, icon('help-circle-outline'), h('span', { class: 'nm', style: { color: 'var(--muted)' } }, 'Rest / nicht gemessen'), h('span', { class: 'w' }, W(d.house - known)),
+        h('div', { class: 'bar' }, h('i', { style: { width: ((d.house - known) / house) * 100 + '%', background: 'rgba(255,255,255,0.18)' } }))) : null);
+  }
+
   function sensors(d) {
     return h('div', { class: 'card' }, h('h3', {}, icon('format-list-bulleted'), 'Sensoren'),
       h('div', { class: 'list' }, Object.entries(d.keys).filter(([k]) => d.entities[k]).map(([k, label]) => {
@@ -112,12 +143,12 @@ export function renderEnergy(view, actions) {
   }
 
   function draw(d) {
-    root.replaceChildren(stats(d), h('div', { class: 'server-cols' }, h('div', {}, flow(d), chart()), h('div', {}, forecastCard(), sensors(d))));
+    root.replaceChildren(stats(d), h('div', { class: 'server-cols' }, h('div', {}, flow(d), chart()), h('div', {}, consumers(d), forecastCard(), sensors(d))));
   }
 
   async function setup() {
     const d = await api('/energy');
-    const cfg = { ...(S.settings.energy || {}) };
+    const cfg = Object.keys(S.settings.energy || {}).length ? { ...S.settings.energy } : detectEnergy();
     const rows = Object.entries(d.keys).map(([k, label]) => {
       const lbl = h('span', {}, cfg[k] ? friendly(ent(cfg[k]), cfg[k]) : 'nicht gewählt');
       return h('div', { class: 'list-item' }, h('span', { class: 'grow' }, label),

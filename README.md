@@ -62,6 +62,18 @@ Docker-Container auf Unraid.
   auch die Hütte; dazu Alarm-Regeln wie „Frost an der Hütte unter 0 °C“.
 - **Kalender & Müllabfuhr**: ICS-Kalender (Abfallkalender der Gemeinde, Google, Nextcloud)
   als Kachel, Tonnen farbig, Erinnerung am Vorabend. Kopf weiß auch, welche Tonne morgen dran ist.
+- **Neu in v0.6**
+  - **Automatische Einrichtung**: Beim ersten Start baut sich die Übersicht selbst aus deinen
+    Home-Assistant-Geräten, Unraid, Mesh und Kopf auf (Begrüßung, Wetter, Musik, Wecker, Energie,
+    Lichter, Geräte …). Jederzeit wieder über ✎ → „Automatisch einrichten“. Energie-Sensoren
+    (PV, Netz, Akku, Tageszähler) werden automatisch erkannt.
+  - **Räume**: jeder Bereich aus Home Assistant als Karte – Temperatur, Luftfeuchte, alle Lichter
+    an/aus, schaltbare Geräte, offene Fenster und Bewegung.
+  - **Begrüßung**: „Guten Abend, …“ mit Tageszusammenfassung – Lichter an (ein Tipp: alle aus),
+    Wetter und Regen, Wecker, offene Türen/Fenster, Musik, Server-Zustand, Alarme.
+  - **Energie-Kachel** und **Verbraucher jetzt**: welche Geräte gerade wie viel ziehen.
+  - **Mehr Bewegung**: animiertes Wetter in der Wetterkachel (Regen, Schnee, Sterne, Sonne),
+    Kacheln blenden weich ein, eingeschaltete Geräte leuchten, Hintergrund nach Tageszeit.
 - **Neu in v0.5**
   - **Energie-Seite**: Live-Energiefluss (PV → Haus/Akku/Netz), Autarkie, Eigenverbrauch,
     Kosten und Vergütung heute, 24-h-Verlauf und PV-Prognose mit den besten Stunden für

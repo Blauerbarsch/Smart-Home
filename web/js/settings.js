@@ -42,7 +42,7 @@ export function renderSettings(view, rerender) {
       h('button', { class: 'btn icon sm', title: t.hidden ? 'Einblenden' : 'Ausblenden', onclick: () => { t.hidden = !t.hidden; commit(); } }, icon(t.hidden ? 'eye-off-outline' : 'eye-outline')),
       ['grid', 'floorplan'].includes(t.type || 'grid')
         ? h('button', { class: 'btn icon sm danger', title: 'Löschen', onclick: () => { if (confirm(`Reiter „${t.name}“ mit allen Kacheln löschen?`)) { S.tabs.splice(i, 1); commit(); } } }, icon('delete-outline'))
-        : h('span', { class: 'chip', style: { width: '80px', justifyContent: 'center' } }, ({ map: 'Karte', workshop: 'Werkstatt', server: 'Server', floorplan: 'Grundriss', chronik: 'Chronik', automations: 'Automationen' })[t.type] || t.type))));
+        : h('span', { class: 'chip', style: { width: '80px', justifyContent: 'center' } }, ({ map: 'Karte', workshop: 'Werkstatt', server: 'Server', floorplan: 'Grundriss', chronik: 'Chronik', automations: 'Automationen', energy: 'Energie', panel: 'Verteiler', rooms: 'Räume' })[t.type] || t.type))));
   };
   const commit = () => { saveLayout(); drawTabs(); rerender(); };
   drawTabs();
@@ -115,7 +115,7 @@ export function renderSettings(view, rerender) {
       h('button', { class: 'btn', onclick: () => { S.tabs.push({ id: uid(), name: 'Neuer Reiter', icon: 'view-dashboard-outline', type: 'grid', tiles: [] }); commit(); } }, icon('plus'), 'Kachel-Reiter'),
       h('button', { class: 'btn', onclick: () => { S.tabs.push({ id: uid(), name: 'Grundriss', icon: 'floor-plan', type: 'floorplan', markers: [] }); commit(); } }, icon('plus'), 'Grundriss'),
       h('button', { class: 'btn', onclick: () => { S.tabs.push({ id: uid(), name: 'Karte', icon: 'map', type: 'map' }); commit(); } }, icon('plus'), 'Karte'),
-      ...[['chronik', 'Chronik', 'timeline-text-outline'], ['automations', 'Automationen', 'robot']].filter(([ty]) => !S.tabs.some((t) => t.type === ty)).map(([ty, n, ic]) =>
+      ...[['chronik', 'Chronik', 'timeline-text-outline'], ['automations', 'Automationen', 'robot'], ['rooms', 'Räume', 'sofa-outline'], ['energy', 'Energie', 'home-lightning-bolt-outline'], ['panel', 'Verteiler', 'fuse']].filter(([ty]) => !S.tabs.some((t) => t.type === ty)).map(([ty, n, ic]) =>
         h('button', { class: 'btn', onclick: () => { S.tabs.push({ id: uid(), name: n, icon: ic, type: ty }); commit(); } }, icon('plus'), n)),
       !S.tabs.some((t) => t.type === 'server') ? h('button', { class: 'btn', onclick: () => { S.tabs.push({ id: uid(), name: 'Server', icon: 'server', type: 'server' }); commit(); } }, icon('plus'), 'Server') : null)),
     card('cellphone-link', 'App installieren', h('div', { class: 'note-text' },

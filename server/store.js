@@ -71,7 +71,7 @@ const DEFAULT_CONFIG = {
     pollenRegion: '',
     pvKwp: 0,
     pvRatio: 0.85,
-    energy: {},
+    energy: {}, autoSetupDone: false,
     energyPrice: 0,
     feedinPrice: 0,
   },
@@ -123,6 +123,14 @@ if (!config.migrations.includes('v3-chronik-automations')) {
   writeJson('config.json', config);
 }
 
+if (!config.migrations.includes('v6-raeume')) {
+  if (!config.tabs.some((t) => t.type === 'rooms')) {
+    const at = config.tabs.findIndex((t) => (t.type || 'grid') === 'grid');
+    config.tabs.splice(at + 1, 0, { id: 'raeume', name: 'Räume', type: 'rooms', icon: 'sofa-outline' });
+  }
+  config.migrations.push('v6-raeume');
+  writeJson('config.json', config);
+}
 if (!config.migrations.includes('v5-energie-verteiler')) {
   const after = (type) => { const i = config.tabs.findIndex((t) => t.type === type); return i < 0 ? config.tabs.length : i + 1; };
   if (!config.tabs.some((t) => t.type === 'energy')) config.tabs.splice(after('server'), 0, { id: 'energie', name: 'Energie', icon: 'home-lightning-bolt-outline', type: 'energy' });

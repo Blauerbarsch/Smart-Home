@@ -196,6 +196,8 @@ function route() {
     import('./floorplan.js').then((m) => { if (S.current === tab) cleanup = m.renderFloorplan(tab, view, actions); });
   } else if (type === 'energy') {
     import('./energy-ui.js').then((m) => { if (S.current === tab) cleanup = m.renderEnergy(view, actions); });
+  } else if (type === 'rooms') {
+    import('./rooms-ui.js').then((m) => { if (S.current === tab) cleanup = m.renderRooms(view, actions); });
   } else if (type === 'panel') {
     import('./panel-ui.js').then((m) => { if (S.current === tab) cleanup = m.renderPanel(view, actions); });
   } else if (type === 'settings') {
@@ -204,6 +206,14 @@ function route() {
 }
 
 addEventListener('hashchange', route);
+
+// Hintergrundfarbe nach Tageszeit: Morgenrot, Tagblau, Abendviolett, Nachtblau
+function sky() {
+  const hr = new Date().getHours() + new Date().getMinutes() / 60;
+  const [a, b] = hr < 5 || hr >= 22 ? ['40, 70, 200', '90, 40, 160'] : hr < 9 ? ['255, 140, 80', '255, 90, 140'] : hr < 17 ? ['0, 200, 255', '80, 160, 255'] : ['170, 80, 255', '255, 110, 90'];
+  document.body.style.setProperty('--sky', a); document.body.style.setProperty('--sky2', b);
+}
+sky(); setInterval(sky, 10 * 60e3);
 installPalette();
 
 // Unraid- und Dienst-Status für Kacheln regelmäßig holen

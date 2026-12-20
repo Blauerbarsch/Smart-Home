@@ -1,4 +1,5 @@
 // Wetter (DWD), Regenradar und Kalender/Müll – Kacheln und Detailansicht.
+import { weatherFx } from './fx.js';
 import { S, h, icon, api, modal } from './core.js';
 
 export const WX = {
@@ -101,6 +102,7 @@ export const WEATHER_TILES = {
         }
         if (tile.h >= 3) { const pc = pollenChips(o.pollen); if (pc) kids.push(pc); }
         body.replaceChildren(...kids);
+        if (el.dataset.fx !== (c.icon || '')) { el.dataset.fx = c.icon || ''; weatherFx(el, c.icon || ''); }
       };
       loadWeather(tile.site || '').then(draw).catch((e) => draw({ error: e.message }));
       const iv = setInterval(() => (el.isConnected ? loadWeather(tile.site || '').then(draw).catch(() => {}) : clearInterval(iv)), 5 * 60e3);

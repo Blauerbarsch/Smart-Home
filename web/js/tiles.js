@@ -5,6 +5,7 @@ import {
 } from './core.js';
 import { WEATHER_TILES } from './weather-ui.js';
 import { MEDIA_TILES } from './media-ui.js';
+import { HOME_TILES } from './home-tiles.js';
 
 const histCache = new Map();
 async function history(entityId, hours = 24) {
@@ -24,7 +25,7 @@ const head = (ic, name, sub, extra) =>
 const stop = (fn) => (e) => { e.stopPropagation(); fn(e); };
 
 // ---------- Entitäten ----------
-function toggleService(st) {
+export function toggleService(st) {
   const d = domainOf(st.entity_id);
   if (d === 'lock') return callService('lock', st.state === 'locked' ? 'unlock' : 'lock', { entity_id: st.entity_id });
   if (d === 'cover') return callService('cover', 'toggle', { entity_id: st.entity_id });
@@ -235,6 +236,7 @@ export const TILE_TYPES = {
   },
   ...WEATHER_TILES,
   ...MEDIA_TILES,
+  ...HOME_TILES,
   clock: {
     label: 'Uhr & Begrüßung', icon: 'clock-outline', desc: 'Uhrzeit, Datum und Gruß',
     defaults: { w: 2, h: 1 },

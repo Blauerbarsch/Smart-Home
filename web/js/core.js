@@ -224,6 +224,8 @@ export function entityIcon(st, override) {
 const STATE_DE = { on: 'An', off: 'Aus', open: 'Offen', closed: 'Geschlossen', unavailable: 'Nicht verfügbar', unknown: 'Unbekannt',
   home: 'Zuhause', not_home: 'Unterwegs', playing: 'Spielt', paused: 'Pausiert', idle: 'Bereit', locked: 'Verriegelt', unlocked: 'Offen',
   heat: 'Heizen', cool: 'Kühlen', auto: 'Auto', opening: 'Öffnet', closing: 'Schließt', standby: 'Standby' };
+const BIN_DE = { door: ['Offen', 'Zu'], window: ['Offen', 'Zu'], opening: ['Offen', 'Zu'], garage_door: ['Offen', 'Zu'], motion: ['Bewegung', 'Ruhig'], occupancy: ['Belegt', 'Frei'],
+  presence: ['Anwesend', 'Weg'], moisture: ['Nass!', 'Trocken'], smoke: ['Rauch!', 'OK'], gas: ['Gas!', 'OK'], problem: ['Problem', 'OK'], connectivity: ['Verbunden', 'Getrennt'], battery: ['Schwach', 'OK'], lock: ['Offen', 'Verriegelt'], plug: ['Eingesteckt', 'Frei'], power: ['Strom', 'Aus'], running: ['Läuft', 'Aus'], vibration: ['Vibriert', 'Ruhig'] };
 export function stateText(st) {
   if (!st) return '–';
   const n = Number(st.state);
@@ -231,6 +233,7 @@ export function stateText(st) {
     const unit = st.attributes.unit_of_measurement || '';
     return `${Math.round(n * 100) / 100}${unit ? ' ' + unit : ''}`;
   }
+  if (domainOf(st.entity_id) === 'binary_sensor' && BIN_DE[st.attributes.device_class]) return BIN_DE[st.attributes.device_class][st.state === 'on' ? 0 : 1];
   return STATE_DE[st.state] || st.state;
 }
 export const isOn = (st) => st && ['on', 'open', 'playing', 'home', 'unlocked', 'heat', 'cool', 'auto', 'heat_cool', 'cleaning'].includes(st.state);

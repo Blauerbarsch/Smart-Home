@@ -1,5 +1,6 @@
 // Kachel-Raster mit Bearbeiten-Modus (Ziehen, Größe, Bearbeiten, Löschen).
-import { S, h, icon, on, saveLayout } from './core.js';
+import { S, h, icon, on, saveLayout, modal } from './core.js';
+import { applyAuto, autoSetupOnce } from './autolayout.js';
 import { renderTile, tileDeps } from './tiles.js';
 import { addTileDialog, editTile } from './editor.js';
 
@@ -40,8 +41,15 @@ export function renderGrid(tab, view) {
 
   function draw() {
     grid.className = 'grid' + (S.editing ? ' editing' : '');
-    grid.replaceChildren(...tab.tiles.map(make));
+    grid.replaceChildren(...tab.tiles.map((t, i) => { const el = make(t); el.classList.add('enter'); el.style.setProperty('--i', i); return el; }));
     if (S.editing) {
+      grid.prepend(h('div', { class: 'edit-tools' },
+        h('button', { class: 'btn sm', onclick: () => {
+          const close = modal('Automatisch einrichten', h('p', { class: 'tile-sub', style: { whiteSpace: 'normal', fontSize: '14px' } },
+            'Baut diesen Reiter aus deinen Home-Assistant-Geräten, Unraid, Mesh und Kopf neu auf – Begrüßung, Wetter, Musik, Wecker, Energie, Geräte … Eigene Spezial-Kacheln (Minecraft, Müll, Projekte, Apps …) bleiben erhalten.'),
+          { actions: (c) => [h('button', { class: 'btn', onclick: c }, 'Abbrechen'), h('button', { class: 'btn primary', onclick: async () => { c(); await applyAuto(tab); draw(); } }, icon('auto-fix'), 'Neu aufbauen')] });
+          return close;
+        } }, icon('auto-fix'), 'Automatisch einrichten')));
       grid.append(h('button', { class: 'add-tile', title: 'Kachel hinzufügen', onclick: async () => {
         const tile = await addTileDialog();
         if (!tile) return;
@@ -101,6 +109,9 @@ export function renderGrid(tab, view) {
   }
 
   draw();
+  const firstGrid = S.tabs.find((t) => (t.type || 'grid') === 'grid');
+  const tryAuto = () => tab === firstGrid && autoSetupOnce(tab).then((done) => done && draw());
+  tryAuto();
 
   // Live-Aktualisierung nur der betroffenen Kacheln
   const offs = [
@@ -111,7 +122,7 @@ export function renderGrid(tab, view) {
     on('services', () => tab.tiles.filter((t) => tileDeps(t).includes('services') || (t.type === 'app' && t.check)).forEach(replace)),
     on('chronik', () => tab.tiles.filter((t) => tileDeps(t).includes('chronik')).forEach(replace)),
     on('notifications-changed', () => tab.tiles.filter((t) => tileDeps(t).includes('alerts')).forEach(replace)),
-    on('snapshot', draw),
+    on('snapshot', () => { draw(); tryAuto(); }),
     on('edit', draw),
   ];
   return () => offs.forEach((off) => off());
